@@ -120,6 +120,20 @@
 .fin .tbl tr.em td{color:var(--text)}
 .fin .tbl td.sub{font-size:12.5px}
 @media (max-width:760px){.fin .tbl th.sticky,.fin .tbl td.sticky{min-width:150px;max-width:170px;white-space:normal}#fin-body{gap:var(--s4)}}
+/* Where the figures came from: form → currency → dollars → share basis. */
+.src-strip{padding:14px 20px}
+.src-line{margin:-4px 0 0;font-size:12.5px;line-height:1.5;color:var(--text3)}
+.src-flow{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.src-step{display:inline-flex;flex-direction:column;gap:1px;padding:7px 12px;border:1px solid var(--line);border-radius:10px;background:var(--raised)}
+.src-step .k{font-size:11px;letter-spacing:.04em;text-transform:uppercase;color:var(--text3)}
+.src-step b{font-weight:600;font-size:13.5px;color:var(--text)}
+.src-arrow{display:inline-flex;color:var(--text3)}
+.src-note{margin:10px 0 0;font-size:12.5px;line-height:1.5;color:var(--text2);max-width:78ch}
+.fin .tbl thead th{vertical-align:bottom}
+.fin .tbl th .th-p{display:block}
+.ftag{display:inline-block;margin-top:4px;padding:0 6px;border:1px solid var(--line);border-radius:6px;font-size:10.5px;font-weight:500;line-height:17px;color:var(--text3);text-decoration:none;font-variant-numeric:tabular-nums}
+a.ftag:hover,a.ftag:focus-visible{color:var(--gold);border-color:var(--gold)}
+@media (max-width:760px){.src-strip{padding:12px 16px}.src-arrow{display:none}.src-step{flex:1 1 calc(50% - 8px)}}
 
 /* ── Valuation ──────────────────────────────────────────────────────────── */
 .val-hero{gap:14px}
@@ -329,3 +343,4 @@
 .t-row .n{grid-column:1/-1;font-size:12px;color:var(--text3);line-height:1.4}
 @media (max-width:1180px){.tech .t-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:760px){.tech .t-grid{grid-template-columns:1fr}.t-col+.t-col{margin-top:10px}}
+.rc-src{margin:2px 0 10px;font-size:12px;line-height:1.45;color:var(--text3)}

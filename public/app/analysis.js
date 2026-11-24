@@ -42,13 +42,16 @@
     return s;
   }
 
-  /* Twelve-month figures now and a year earlier. */
+  /* Twelve-month figures now and a year earlier. A company with no tagged
+     quarters (most Form 20-F filers) is read from its annual reports
+     instead, and every sentence names that year rather than saying "the
+     last 12 months". */
   function fundamentals(hist) {
     var q = quarters(hist);
-    if (q.length < 4) return null;
+    if (q.length < 4) return annualFundamentals(hist);
     var last = q[q.length - 1];
     var f = {
-      quarters: q.length, latest: last,
+      quarters: q.length, latest: last, periodText: "over the last 12 months",
       revenue: sum(q, "revenue", 4), revenuePrev: sum(q, "revenue", 4, 4), revenue3y: sum(q, "revenue", 4, 12),
       netIncome: sum(q, "netIncome", 4), netIncomePrev: sum(q, "netIncome", 4, 4),
       opIncome: sum(q, "operatingIncome", 4), opIncomePrev: sum(q, "operatingIncome", 4, 4),
@@ -57,6 +60,43 @@
       eps: sum(q, "eps", 4), epsPrev: sum(q, "eps", 4, 4),
       shares: num(last.shares), sharesPrev: q.length >= 5 ? num(q[q.length - 5].shares) : null,
     };
+    finish(f);
+    /* Quarter-on-year-ago growth for the last two quarters: is growth speeding up? */
+    var yoy = function (i) { var a = q[q.length - 1 - i], b = q[q.length - 5 - i]; return a && b ? pct(num(a.revenue), num(b.revenue)) : null; };
+    f.qGrowth = yoy(0); f.qGrowthPrev = yoy(1);
+    f.series = q.map(function (x) { return { end: x.end, revenue: num(x.revenue), netIncome: num(x.netIncome), shares: num(x.shares) }; });
+    return f;
+  }
+  function annualFundamentals(hist) {
+    var y = (hist && hist.annual ? hist.annual.slice() : []).filter(function (x) { return x && x.end; });
+    y.sort(function (a, b) { return a.end < b.end ? -1 : a.end > b.end ? 1 : 0; });
+    if (!y.length) return null;
+    var last = y[y.length - 1];
+    /* Only years that follow one another (11-13 months apart). */
+    var back = function (n) {
+      var r = y[y.length - 1 - n]; if (!r) return null;
+      var gap = (Date.parse(last.end) - Date.parse(r.end)) / 864e5;
+      return gap > n * 330 && gap < n * 400 ? r : null;
+    };
+    var prev = back(1), y3 = back(3);
+    var v = function (r, k) { return r ? num(r[k]) : null; };
+    var m = /^FY(\d{4})$/.exec(last.label || "");
+    var f = {
+      quarters: 0, annual: true, latest: last,
+      periodText: m ? "in fiscal " + m[1] : "in the fiscal year to " + String(last.label || "").replace(/^FY\s*/, ""),
+      revenue: v(last, "revenue"), revenuePrev: v(prev, "revenue"), revenue3y: v(y3, "revenue"),
+      netIncome: v(last, "netIncome"), netIncomePrev: v(prev, "netIncome"),
+      opIncome: v(last, "operatingIncome"), opIncomePrev: v(prev, "operatingIncome"),
+      grossProfit: v(last, "grossProfit"),
+      ocf: v(last, "operatingCashFlow"), fcf: v(last, "freeCashFlow"),
+      eps: v(last, "eps"), epsPrev: v(prev, "eps"),
+      shares: v(last, "shares"), sharesPrev: v(prev, "shares"),
+    };
+    finish(f);
+    f.qGrowth = null; f.qGrowthPrev = null; f.series = null;
+    return f;
+  }
+  function finish(f) {
     f.growth1y = pct(f.revenue, f.revenuePrev);
     f.growth3y = f.revenue3y > 0 && f.revenue > 0 ? (Math.pow(f.revenue / f.revenue3y, 1 / 3) - 1) * 100 : null;
     f.netMargin = f.revenue > 0 && f.netIncome !== null ? f.netIncome / f.revenue * 100 : null;
@@ -65,10 +105,6 @@
     f.grossMargin = f.revenue > 0 && f.grossProfit !== null ? f.grossProfit / f.revenue * 100 : null;
     f.fcfMargin = f.revenue > 0 && f.fcf !== null ? f.fcf / f.revenue * 100 : null;
     f.shareChange = pct(f.shares, f.sharesPrev);
-    /* Quarter-on-year-ago growth for the last two quarters: is growth speeding up? */
-    var yoy = function (i) { var a = q[q.length - 1 - i], b = q[q.length - 5 - i]; return a && b ? pct(num(a.revenue), num(b.revenue)) : null; };
-    f.qGrowth = yoy(0); f.qGrowthPrev = yoy(1);
-    f.series = q.map(function (x) { return { end: x.end, revenue: num(x.revenue), netIncome: num(x.netIncome), shares: num(x.shares) }; });
     return f;
   }
 
@@ -137,29 +173,29 @@
     function add(tone, key, title, detail) { out.push({ tone: tone, key: key, title: title, detail: detail }); }
     if (f) {
       if (f.growth1y !== null) {
-        if (f.growth1y >= 15) add("good", "growth", "Sales growing fast", "Revenue up " + p0(f.growth1y) + " over the last 12 months, to " + money(f.revenue) + ".");
-        else if (f.growth1y < 0) add("bad", "shrinking", "Sales shrinking", "Revenue down " + p0(-f.growth1y) + " over the last 12 months.");
+        if (f.growth1y >= 15) add("good", "growth", "Sales growing fast", "Revenue up " + p0(f.growth1y) + " " + f.periodText + ", to " + money(f.revenue) + ".");
+        else if (f.growth1y < 0) add("bad", "shrinking", "Sales shrinking", "Revenue down " + p0(-f.growth1y) + " " + f.periodText + ".");
       }
       if (f.qGrowth !== null && f.qGrowthPrev !== null && f.qGrowthPrev > 0 && f.qGrowth < f.qGrowthPrev - 10)
         add("bad", "slowing", "Growth is slowing", "Last quarter grew " + p0(f.qGrowth) + " on a year ago, down from " + p0(f.qGrowthPrev) + " the quarter before.");
       else if (f.qGrowth !== null && f.qGrowthPrev !== null && f.qGrowth > f.qGrowthPrev + 10 && f.qGrowth > 0)
         add("good", "accelerating", "Growth is speeding up", "Last quarter grew " + p0(f.qGrowth) + " on a year ago, up from " + p0(f.qGrowthPrev) + ".");
-      if (f.netIncome !== null && f.netIncome < 0) add("bad", "loss", "Losing money", "Net loss of " + money(-f.netIncome) + " over the last 12 months.");
+      if (f.netIncome !== null && f.netIncome < 0) add("bad", "loss", "Losing money", "Net loss of " + money(-f.netIncome) + " " + f.periodText + ".");
       else if (f.netMargin !== null && f.netMargin >= 20) add("good", "margin", "Very profitable", "Keeps " + p0(f.netMargin) + " of every sales dollar as profit.");
       if (f.opMargin !== null && f.opMarginPrev !== null) {
         var dm = f.opMargin - f.opMarginPrev;
-        if (dm >= 3) add("good", "margins-up", "Margins widening", "Operating margin " + p0(f.opMarginPrev) + " → " + p0(f.opMargin) + " over a year.");
-        else if (dm <= -3) add("bad", "margins-down", "Margins shrinking", "Operating margin " + p0(f.opMarginPrev) + " → " + p0(f.opMargin) + " over a year.");
+        if (dm >= 3) add("good", "margins-up", "Margins widening", "Operating margin " + p0(f.opMarginPrev) + " → " + p0(f.opMargin) + " " + (f.annual ? "on the year before" : "over a year") + ".");
+        else if (dm <= -3) add("bad", "margins-down", "Margins shrinking", "Operating margin " + p0(f.opMarginPrev) + " → " + p0(f.opMargin) + " " + (f.annual ? "on the year before" : "over a year") + ".");
       }
       if (f.fcf !== null) {
-        if (f.fcf < 0) add("bad", "burn", "Burning cash", "Free cash flow of " + money(f.fcf) + " over 12 months: it spends more than it brings in.");
+        if (f.fcf < 0) add("bad", "burn", "Burning cash", "Free cash flow of " + money(f.fcf) + " " + (f.annual ? f.periodText : "over 12 months") + ": it spends more than it brings in.");
         else if (f.fcfMargin !== null && f.fcfMargin >= 15) add("good", "cash", "Strong cash generation", money(f.fcf) + " of free cash flow, " + p0(f.fcfMargin) + " of sales.");
       }
       if (f.netIncome > 0 && f.ocf !== null && f.ocf < f.netIncome * 0.7)
         add("bad", "quality", "Profit not turning into cash", "Operating cash flow " + money(f.ocf) + " vs net income " + money(f.netIncome) + ".");
       if (f.shareChange !== null) {
-        if (f.shareChange >= 3) add("bad", "dilution", "Share count rising", "Diluted shares up " + p0(f.shareChange) + " in a year, so each share owns less.");
-        else if (f.shareChange <= -1.5) add("good", "buybacks", "Buying back shares", "Diluted shares down " + p0(-f.shareChange) + " in a year.");
+        if (f.shareChange >= 3) add("bad", "dilution", "Share count rising", "Diluted shares up " + p0(f.shareChange) + " " + (f.annual ? "on the year before" : "in a year") + ", so each share owns less.");
+        else if (f.shareChange <= -1.5) add("good", "buybacks", "Buying back shares", "Diluted shares down " + p0(-f.shareChange) + " " + (f.annual ? "on the year before" : "in a year") + ".");
       }
     }
     /* What the full report card says, so the summary never contradicts it.
@@ -196,7 +232,7 @@
   function story(input) {
     var f = input.fundamentals, g = input.grades, v = input.valuation, name = input.name || input.ticker, s = [];
     if (f && f.revenue) {
-      var line = name + " brought in " + money(f.revenue) + " of revenue over the last 12 months";
+      var line = name + " brought in " + money(f.revenue) + " of revenue " + (f.periodText || "over the last 12 months");
       if (f.growth1y !== null) line += ", " + (f.growth1y >= 0 ? "up " : "down ") + p0(Math.abs(f.growth1y)) + " on the year before";
       if (f.netMargin !== null) line += f.netMargin >= 0 ? ", and kept " + p0(f.netMargin) + " of it as profit." : ", and lost money doing it.";
       else line += ".";

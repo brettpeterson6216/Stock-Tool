@@ -65,6 +65,22 @@ function streetView(co) {
   return next ? { nextEarnings: next } : null;
 }
 
+/* What the grades were computed from, for the line under the score: the
+   form, the period, and for a foreign filer the currency and share basis. */
+function reportingOf(snap) {
+  const r = snap?.reporting;
+  if (!snap) return null;
+  return {
+    foreign: !!r?.foreign,
+    form: snap.period?.src?.form || r?.annualForm || null,
+    filed: snap.period?.src?.filed || null,
+    period: snap.period?.label || null, periodEnd: snap.period?.end || snap.quarterEnd || null,
+    basis: snap.basis || "ttm",
+    currency: r?.currency || "USD", currencyName: r?.currencyName || null, symbol: r?.symbol || null,
+    converted: !!r?.converted, adsRatio: r?.adsRatio || 1,
+  };
+}
+
 async function gradeTicker(ticker, research) {
   await peers.load();
   const rows = (research.market?.bars || []).map(b => ({ day: new Date(b.time * 1000).toISOString().slice(0, 10), close: b.close, high: b.high, low: b.low }));
@@ -84,6 +100,7 @@ async function gradeTicker(ticker, research) {
     marketCap: Number(co.metric.marketCapitalization) > 0 ? co.metric.marketCapitalization * 1e6 : null,
   }, peers.all());
   graded.industry = co.industry || null;
+  graded.reporting = reportingOf(co.snap);
   graded.street = streetView(co);
   graded.secOverrides = [];
   graded.source = `SEC filings for every company, ranked within its industry or sector; prices from ${prices.sourceLabel()}.`;
@@ -167,7 +184,7 @@ function cardGrades(g) {
   if (g.status !== "graded") return { status: g.status, reason: g.reason || null };
   return {
     status: g.status, version: g.version, score: g.score, label: g.label, tone: g.tone, sectorName: g.sectorName,
-    basis: g.basis, groupName: g.groupName, peerCount: g.peerCount,
+    basis: g.basis, groupName: g.groupName, peerCount: g.peerCount, reporting: g.reporting || null,
     rank: g.rank, verdict: g.verdict, caps: g.caps,
     factors: g.factors.map(f => ({ key: f.key, label: f.label, grade: f.grade, percentile: f.percentile, tone: f.tone })),
     strengths: g.strengths.slice(0, 3), watch: g.watch.slice(0, 3),

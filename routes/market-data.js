@@ -86,6 +86,18 @@ const ITEM_TITLES = {
 };
 const secFilings = require("../lib/sec-filings");
 const secData = require("../lib/sec-fundamentals");
+/* A 6-K carries no item codes. Its quarter-end report date marks a results
+   release; otherwise the file name usually says what it is. */
+function sixKTitle(f, isResults) {
+  if (isResults) return "Reported quarterly results (6-K)";
+  const n = String(f.primaryDocument || "").toLowerCase();
+  if (/revenue|sales/.test(n)) return "Reported monthly revenue (6-K)";
+  if (/dividend/.test(n)) return "Announced a dividend (6-K)";
+  if (/agm|egm|shareholder|meeting/.test(n)) return "Shareholder meeting notice (6-K)";
+  if (/board/.test(n)) return "Board of directors announcement (6-K)";
+  if (/buyback|repurchase/.test(n)) return "Share buyback update (6-K)";
+  return "Filed a report for foreign companies (6-K)";
+}
 router.get("/news/:ticker", async (req, res) => {
   const ticker = normalizeTicker(req.params.ticker);
   if (!ticker) return res.status(400).json({ error: "Invalid ticker." });
@@ -98,12 +110,20 @@ router.get("/news/:ticker", async (req, res) => {
     if (!id) { setCached(cacheKey, []); return res.json([]); }
     const sub = await secData.submissions(ticker);
     const since = new Date(Date.now() - 120 * 86400000).toISOString().slice(0, 10);
-    const items = secData.recentFilings(sub)
-      .filter(f => f.filingDate >= since && (f.form === "8-K" || /^(10-Q|10-K)$/.test(f.form)))
+    const recent = secData.recentFilings(sub);
+    /* Foreign filers announce on Form 6-K and report yearly on 20-F / 40-F. */
+    const results6k = require("../lib/sec-earnings").foreignResults(recent);
+    const items = recent
+      .filter(f => f.filingDate >= since && (f.form === "8-K" || /^(10-Q|10-K|20-F|40-F|6-K)$/.test(f.form)))
       .slice(0, 10)
       .map(f => {
         const codes = String(f.items || "").split(",").map(x => x.trim()).filter(c => ITEM_TITLES[c]);
-        const what = f.form === "8-K" ? (codes.map(c => ITEM_TITLES[c])[0] || "Filed a current report") : f.form === "10-K" ? "Filed its annual report (10-K)" : "Filed its quarterly report (10-Q)";
+        const what = f.form === "8-K" ? (codes.map(c => ITEM_TITLES[c])[0] || "Filed a current report")
+          : f.form === "10-K" ? "Filed its annual report (10-K)"
+          : f.form === "10-Q" ? "Filed its quarterly report (10-Q)"
+          : f.form === "20-F" ? "Filed its annual report (20-F, for foreign companies)"
+          : f.form === "40-F" ? "Filed its annual report (40-F, for Canadian companies)"
+          : sixKTitle(f, results6k.has(f.accession));
         const acc = String(f.accession || "").replace(/-/g, "");
         return {
           headline: `${sub.name || ticker}: ${what}`,

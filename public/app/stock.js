@@ -422,6 +422,15 @@
     var meta = S.quote ? S.quote.meta : {};
     return { ticker: S.t, name: IL.$("#sh-name") ? IL.$("#sh-name").textContent : S.t, fundamentals: f, price: p, grades: g, valuation: v, meta: meta };
   }
+  /* Which filing the report's figures were read from. */
+  function lrSource(f) {
+    var src = f && f.latest && f.latest.src;
+    if (!src || !src.form) return "";
+    var b = S.histRes && S.histRes.data && S.histRes.data.basis;
+    var t = (f.annual ? "Figures are for " + f.periodText.replace(/^in /, "") + ", from Form " : "Latest figures from Form ") + src.form + (src.filed ? ", filed " + F.date(src.filed) : "");
+    if (b && b.foreign && b.converted) t += ", converted from " + b.currencyName + " to US dollars at Federal Reserve rates";
+    return '<p class="rc-src">' + h(t) + ".</p>";
+  }
   function paintLensReport() {
     var box = IL.$("#ov-lr"); if (!box) return;
     if (!S.histRes && once.hist) return;   // the history request is still on its way
@@ -443,6 +452,7 @@
     box.innerHTML =
       '<div class="lr-h"><h2 class="card-t lr-title">The Lens <em>Report</em> ' + IL.tip("Written automatically from the company’s SEC filings, its grades against sector peers and a year of prices. Every point shows the number behind it. Not investment advice.") + "</h2>" + verdict + "</div>" +
       (st.length ? '<p class="lr-story">' + st.map(h).join(" ") + "</p>" : '<p class="muted">Not enough data to write a report for this company yet.</p>') +
+      lrSource(inp.fundamentals) +
       '<div class="lr-cols">' +
         '<div><h3 class="lr-sub good">What’s working</h3>' + list(good, "good", cov.statements ? "Nothing stands out in the checks we ran." : notRun) + "</div>" +
         '<div><h3 class="lr-sub bad">Warning signs</h3>' + list(bad, "bad", cov.statements ? "No warning signs in the checks we ran." : notRun) + "</div>" +
@@ -1124,6 +1134,20 @@
     });
   }
 
+  /* The line under the score: which filing and period the grades read,
+     and for a foreign filer the currency it was converted from. */
+  function rcSource(r) {
+    if (!r || !r.form) return "";
+    var fy = /^FY(\d{4})$/.exec(r.period || "");
+    var period = r.basis === "annual"
+      ? (fy ? "fiscal " + fy[1] : r.period ? "the fiscal year to " + r.period.replace(/^FY\s*/, "") : "the latest fiscal year")
+      : (r.period ? r.period.replace(/^Four/, "the four") : "the last four quarters");
+    var txt = period.charAt(0).toUpperCase() + period.slice(1) + ", from Form " + r.form + (r.filed ? " (filed " + F.date(r.filed) + ")" : "");
+    if (r.foreign && r.currency && r.currency !== "USD") txt += r.converted ? ", converted from " + (r.currencyName || r.currency) + " to US dollars" : ", reported in " + (r.currencyName || r.currency);
+    if (r.foreign && r.adsRatio && r.adsRatio !== 1) txt += "; per ADS (1 ADS = " + (r.adsRatio >= 1 ? r.adsRatio + " shares" : "1/" + Math.round(1 / r.adsRatio) + " share") + ")";
+    if (r.basis === "annual" && r.foreign) txt += ". Its quarterly results carry no machine-readable figures, so the full year is used";
+    return '<p class="rc-src">' + h(txt) + ".</p>";
+  }
   function paintReportCard() {
     setTimeout(paintPeAnchor, 0);
     var box = IL.$("#ov-rc"); if (!box) return;
@@ -1131,7 +1155,7 @@
     if (res && res.gate) { box.innerHTML = '<h2 class="card-t">LensScore</h2>' + IL.gate(res.gate); return; }
     if (!g || g.status !== "graded") {
       box.innerHTML = '<h2 class="card-t">LensScore</h2><p class="muted" style="font-size:13.5px">' +
-        h((g && g.reason) || "We grade US companies that file with the SEC against their sector peers. This one is not graded yet, often because it is a fund, a foreign listing or too new.") + "</p>";
+        h((g && g.reason) || "We grade companies that file financial statements with the SEC against their sector peers. This one is not graded yet, often because it is a fund or too new.") + "</p>";
       return;
     }
     var f = g.factors || [];
@@ -1147,6 +1171,7 @@
         (g.rank ? '<span class="card-sub">#' + g.rank.position + " of " + g.rank.of + " in " + h(g.rank.sectorName || g.sectorName || "its sector") + "</span>" : "") + "</div>" +
       '<div class="rc-top">' + scoreRing(g.score, 104) +
         '<div class="rc-lab"><span class="rc-label">' + h(g.label || "") + '</span><span class="muted">Graded against ' + h(g.groupName || g.sectorName || "sector") + " peers on five things.</span></div></div>" +
+      rcSource(g.reporting) +
       '<div class="grades">' + f.map(function (x) {
         return '<div class="grade"><span>' + h(FACTOR_LABEL[x.key] || x.label) + '</span><div class="bar"><i style="width:' + IL.gradeFill(x.grade) + "%;background:" + IL.gradeTone(x.grade) + '"></i></div><span class="g">' + IL.gchip(x.grade) + "</span></div>";
       }).join("") + "</div>" +
@@ -1278,7 +1303,7 @@
   var finView = "quarterly";
   function tabFinancials(box) {
     box.innerHTML =
-      '<div class="section-h"><div><h2 class="section-t">Financial statements</h2><p class="card-sub">From the company’s 10-Q and 10-K filings with the SEC.</p></div>' +
+      '<div class="section-h"><div><h2 class="section-t">Financial statements</h2><p class="card-sub" id="fin-sub">From the company’s filings with the SEC.</p></div>' +
         '<div class="row"><div class="seg" role="group" aria-label="Period"><button type="button" data-fv="quarterly" aria-pressed="' + (finView === "quarterly") + '">Quarterly</button><button type="button" data-fv="annual" aria-pressed="' + (finView === "annual") + '">Annual</button></div>' +
         '<button class="btn sm" type="button" id="fin-csv">Download CSV</button></div></div>' +
       '<div id="fin-body"><section class="card">' + sk(260) + "</section></div>";
@@ -1293,13 +1318,90 @@
     paintFin();
   }
 
+  /* ── Where the figures came from ─────────────────────────────────────
+     Every statement names the SEC form it was read from. A foreign filer's
+     figures also say what currency they were reported in, the Federal
+     Reserve rate they were converted at, and the ADS share basis. */
+  var FORM_WHAT = {
+    "10-K": "annual report", "10-Q": "quarterly report", "20-F": "annual report for foreign companies",
+    "40-F": "annual report for Canadian companies", "6-K": "interim report for foreign companies",
+  };
+  var USD_QUOTED = { EUR: 1, GBP: 1, AUD: 1, NZD: 1 };   // conventionally quoted as US$ per unit
+  function formOf(f) { return String(f || "").replace(/\/A$/, ""); }
+  function moneyIn(v, sym) { return F.money(v).replace("$", sym || "$"); }
+  function rateText(cur, sym, rate) {
+    if (!(rate > 0)) return "";
+    var u = String(sym || cur + " ").trim();
+    if (USD_QUOTED[cur]) return "US$" + (1 / rate).toFixed(4) + " per " + u;
+    return u + (rate >= 100 ? rate.toFixed(1) : rate >= 10 ? rate.toFixed(2) : rate.toFixed(4)) + " per US$";
+  }
+  /* One column's source, as a short tag and a sentence for its tooltip. */
+  function colSource(src, basis, label) {
+    if (!src || !src.form) return null;
+    var form = formOf(src.form), bits = ["Form " + src.form + (src.filed ? ", filed " + F.date(src.filed) : "")];
+    if (src.derived) bits.push(form === "10-K" || form === "20-F" || form === "40-F" ? "worked out as the full year less the first nine months" : "worked out from year-to-date totals");
+    if (src.currency && src.rate > 0 && basis) bits.push("revenue " + moneyIn(src.orig, basis.symbol) + " converted at " + rateText(src.currency, basis.symbol, src.rate) + " (" + (src.derived ? "implied" : "period average") + ")");
+    return { form: src.form, url: src.url || null, title: label + ": " + bits.join(" · ") };
+  }
+  function sourceStrip(basis, opts) {
+    opts = opts || {};
+    var b = basis || {};
+    /* A US filer needs one line, not a diagram. */
+    if (!b.foreign) {
+      var line = (opts.quarterly ? "Quarters from Form 10-Q; fourth quarters are the 10-K’s full year less the first nine months." : "Fiscal years from Form 10-K, the annual report.") +
+        (opts.tagged ? " Each column heading links to its filing." : "");
+      return '<p class="src-line">' + h((opts.lead ? opts.lead + " " : "") + line) + "</p>";
+    }
+    var forms = b.foreign
+      ? "Form " + (b.annualForm || "20-F") + (b.interimForm ? " and " + b.interimForm : "")
+      : "Form 10-Q and 10-K";
+    var step = function (k, v) { return '<span class="src-step"><span class="k">' + h(k) + "</span><b>" + h(v) + "</b></span>"; };
+    var arrow = '<span class="src-arrow" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M2 7h10M8.5 3.5 12 7l-3.5 3.5"/></svg></span>';
+    var steps = [step("Read from", forms)];
+    var note;
+    if (b.foreign && b.currency && b.currency !== "USD") {
+      steps.push(arrow, step("Reported in", b.currencyName + " (" + String(b.symbol || "").trim() + ")"));
+      if (b.converted) {
+        steps.push(arrow, step("Shown in", "US dollars, Fed H.10 rates"));
+        note = "Income and cash-flow figures are converted at the average rate over each period; balance-sheet figures at the rate on the balance-sheet date." + (opts.tagged ? " Hover a column heading for its filing and rate." : "");
+      } else {
+        note = b.unsupported
+          ? "The Federal Reserve publishes no daily rate for this currency, so its figures can't be shown in US dollars here."
+          : "Exchange rates could not be loaded just now, so figures in " + b.currencyName + " are not shown. Try again shortly.";
+      }
+    } else if (b.foreign) {
+      steps.push(arrow, step("Reported in", "US dollars"));
+    }
+    if (b.foreign && b.adsRatio && b.adsRatio !== 1) {
+      var r = b.adsRatio, share = r >= 1 ? r + " ordinary shares" : (r === 0.5 ? "half an ordinary share" : "1/" + Math.round(1 / r) + " of an ordinary share");
+      steps.push(arrow, step("Per share", "per ADS (1 ADS = " + share + ")"));
+    }
+    if (b.foreign && !b.adsRatioConfirmed) note = (note ? note + " " : "") + "Per-share figures assume one ordinary share per US-listed share.";
+    if (opts.lead) note = opts.lead + (note ? " " + note : "");
+    return '<section class="card src-strip"><div class="src-flow">' + steps.join("") + "</div>" + (note ? '<p class="src-note">' + h(note) + "</p>" : "") + "</section>";
+  }
+  function setFinSub(basis) {
+    var el = IL.$("#fin-sub"); if (!el || !basis) return;
+    el.textContent = basis.foreign
+      ? "From the company’s Form " + (basis.annualForm || "20-F") + (basis.interimForm ? " and " + basis.interimForm : "") + " filings with the SEC" + (basis.converted ? ", in US dollars." : ".")
+      : "From the company’s 10-Q and 10-K filings with the SEC.";
+  }
+
   var lastTables = [];
-  function paintFin() {
+  function paintFin(lead) {
     var body = IL.$("#fin-body"); if (!body) return;
     body.innerHTML = '<section class="card">' + sk(260) + "</section>";
     if (finView === "quarterly") {
       D.hist().then(function (res) {
         if (res.gate) { body.innerHTML = IL.gate(res.gate, "Create a free account to see the financial statements", { center: true }); return; }
+        /* Annual reports only (most Form 20-F filers): open on the years. */
+        if (res.ok && res.data && res.data.annualOnly) {
+          finView = "annual";
+          document.querySelectorAll("[data-fv]").forEach(function (x) { x.setAttribute("aria-pressed", String(x.getAttribute("data-fv") === "annual")); });
+          paintFin(res.data.error);
+          return;
+        }
+        if (res.data && res.data.basis) setFinSub(res.data.basis);
         var q = quarterly(res.data);
         if (!res.ok || !q.length) { body.innerHTML = '<div class="gate center"><div class="gate-t">Quarterly statements are not available</div><div class="gate-s">' + h((res.data && res.data.error) || "") + '</div><button class="btn" type="button" data-fv2="annual">Show annual</button></div>'; wireFv2(body); return; }
         var cols = q.slice(-12);
@@ -1330,15 +1432,19 @@
           ] },
         ];
         var heads = cols.map(function (c) { return c.label; });
-        lastTables = { heads: heads, tables: tables, name: "quarterly" };
-        body.innerHTML = finChart(cols.map(function (c) { return { label: c.label, a: N(c.revenue), b: N(c.netIncome) }; }), "Revenue", "Net income", "Each quarter") +
-          tables.map(function (t) { return finTable(t, heads); }).join("") +
+        var qBasis = res.data.basis || null;
+        var meta = cols.map(function (c) { return colSource(c.src, qBasis, c.label); });
+        lastTables = { heads: heads, tables: tables, name: "quarterly", forms: meta.map(function (m) { return m ? m.form : ""; }) };
+        body.innerHTML = sourceStrip(qBasis, { quarterly: true, tagged: meta.some(Boolean) }) +
+          finChart(cols.map(function (c) { return { label: c.label, a: N(c.revenue), b: N(c.netIncome) }; }), "Revenue", "Net income", "Each quarter") +
+          tables.map(function (t, i) { return finTable(t, heads, i === 0 ? meta : null); }).join("") +
           '<p class="note">' + h(res.data.calendar || "") + (q.some(function (c) { return c.derived && c.derived.length; }) ? " Fourth-quarter and some cash-flow figures are worked out from year-to-date totals in the filings." : "") + "</p>";
         scrollTablesRight(body); barMount(body);
       });
     } else {
       D.annual().then(function (res) {
         if (res.gate) { body.innerHTML = IL.gate(res.gate, "Create a free account to see the financial statements", { center: true }); return; }
+        if (res.data && res.data.basis) setFinSub(res.data.basis);
         var r = res.data && res.data.quoteSummary && res.data.quoteSummary.result && res.data.quoteSummary.result[0];
         if (!res.ok || !r) { body.innerHTML = '<div class="empty">Annual statements are not available for this company.</div>'; return; }
         var inc = (r.incomeStatementHistory && r.incomeStatementHistory.incomeStatementHistory) || [];
@@ -1382,9 +1488,12 @@
             { k: "Financing cash flow", flow: true, tip: "Cash from borrowing and issuing shares, minus debt repaid, buybacks and dividends.", v: col(cf, "totalCashFromFinancingActivities"), f: F.money },
           ] },
         ];
-        lastTables = { heads: heads, tables: tables, name: "annual" };
-        body.innerHTML = finChart(inc.map(function (x, i) { return { label: heads[i], a: rev[i], b: ni[i] }; }), "Revenue", "Net income", "Each fiscal year") +
-          tables.map(function (t) { return finTable(t, heads); }).join("") +
+        var aBasis = res.data.basis || null;
+        var meta = inc.map(function (x, i) { return colSource(x.source, aBasis, heads[i]); });
+        lastTables = { heads: heads, tables: tables, name: "annual", forms: meta.map(function (m) { return m ? m.form : ""; }) };
+        body.innerHTML = sourceStrip(aBasis, { lead: lead || "", tagged: meta.some(Boolean) }) +
+          finChart(inc.map(function (x, i) { return { label: heads[i], a: rev[i], b: ni[i] }; }), "Revenue", "Net income", "Each fiscal year") +
+          tables.map(function (t, i) { return finTable(t, heads, i === 0 ? meta : null); }).join("") +
           '<p class="note">Fiscal years are labelled by the calendar year they end in. Source: ' + h((res.data.impliedLens && res.data.impliedLens.source) || "SEC EDGAR") + ".</p>";
         scrollTablesRight(body); barMount(body);
       });
@@ -1397,9 +1506,18 @@
   function scrollTablesRight(body) {
     requestAnimationFrame(function () { body.querySelectorAll(".tbl-wrap").forEach(function (w) { w.scrollLeft = w.scrollWidth; }); });
   }
-  function finTable(t, heads) {
+  function finTable(t, heads, meta) {
+    /* With `meta`, each period heading carries its form (10-Q, 20-F, 6-K…),
+       linked to the filing, with the source and rate in its tooltip. */
+    var th = function (x, i) {
+      var m = meta && meta[i];
+      if (!m) return "<th>" + h(x) + "</th>";
+      var tag = m.url ? '<a class="ftag" href="' + h(m.url) + '" target="_blank" rel="noopener" title="' + h(m.title) + '">' + h(m.form) + "</a>"
+        : '<span class="ftag" title="' + h(m.title) + '">' + h(m.form) + "</span>";
+      return '<th title="' + h(m.title) + '"><span class="th-p">' + h(x) + "</span>" + tag + "</th>";
+    };
     return '<section class="card flush fin"><div class="card-h"><h3 class="card-t">' + h(t.title) + "</h3>" + (t.note ? '<span class="card-sub">' + h(t.note) + "</span>" : "") + "</div>" +
-      '<div class="tbl-wrap"><table class="tbl"><thead><tr><th class="sticky"></th>' + heads.map(function (x) { return "<th>" + h(x) + "</th>"; }).join("") + "</tr></thead><tbody>" +
+      '<div class="tbl-wrap"><table class="tbl"><thead><tr><th class="sticky"></th>' + heads.map(th).join("") + "</tr></thead><tbody>" +
       t.rows.map(function (r) {
         return '<tr class="' + (r.em ? "em" : "") + '"><td class="sticky' + (r.sub ? " sub" : "") + '">' + (r.sub ? '<span style="padding-left:12px">' + h(r.k) + "</span>" : h(r.k)) + (r.tip ? " " + IL.tip(r.tip) : "") + "</td>" +
           r.v.map(function (v) { var n = N(v); return '<td class="' + (r.sub ? "sub " : "") + (r.color && n !== null ? F.cls(n) : n !== null && n < 0 && !r.flow ? "down" : "") + '">' + r.f(v) + "</td>"; }).join("") + "</tr>";
@@ -1505,6 +1623,7 @@
     if (!IL.isPro()) { IL.dialog('<h2>CSV downloads are part of Pro</h2><p class="muted">Pro lets you download every statement, plus 10-year projections, unlimited lookups, alerts and every tab.</p><div class="row" style="justify-content:flex-end"><button class="btn ghost" data-close type="button">Not now</button><a class="btn primary" href="/pricing">Start the free trial</a></div>'); return; }
     if (!lastTables || !lastTables.tables) return;
     var lines = [["", ].concat(lastTables.heads)];
+    if (lastTables.forms && lastTables.forms.some(Boolean)) lines.push(["SEC form"].concat(lastTables.forms));
     lastTables.tables.forEach(function (t) {
       lines.push([t.title]);
       t.rows.forEach(function (r) { lines.push([r.k].concat(r.v.map(function (v) { var n = N(v); return n === null ? "" : String(n); }))); });
@@ -1545,6 +1664,13 @@
       var q = quarterly(res.data), p = priceFacts();
       var rev = sumLast(q, "revenue", 4), ni = sumLast(q, "netIncome", 4);
       var shares = q.length ? N(q[q.length - 1].shares) : null;
+      /* Annual reports only (most Form 20-F filers): start from the latest
+         full year, in US dollars per ADS. */
+      var yrs = res.ok && res.data && res.data.annualOnly ? (res.data.annual || []).slice() : null;
+      if (yrs && yrs.length) {
+        var ly = yrs[yrs.length - 1], py = yrs.length > 1 ? yrs[yrs.length - 2] : null, y3 = yrs.length > 3 ? yrs[yrs.length - 4] : null;
+        rev = N(ly.revenue); ni = N(ly.netIncome); shares = N(ly.shares);
+      }
       if (!res.ok || !p || !rev || !shares) {
         box.innerHTML = '<div class="gate center"><div class="gate-t">Not enough data to project ' + h(S.t) + '</div><div class="gate-s">The Projection Lab needs four quarters of revenue and a share count from SEC filings. Funds and foreign listings usually do not have them.</div></div>';
         return;
@@ -1560,6 +1686,14 @@
         quarters: q.map(function (x) { return { end: x.end, revenue: N(x.revenue), netIncome: N(x.netIncome), shares: N(x.shares) }; }),
         asOf: q.length ? q[q.length - 1].end : null,
       };
+      if (yrs && yrs.length) {
+        ctx.fcf = N(ly.freeCashFlow);
+        ctx.growth1y = py ? growth(rev, N(py.revenue)) / 100 : null;
+        ctx.growth3y = y3 && N(y3.revenue) ? IL.valuation.cagr(N(y3.revenue), rev, 3) : null;
+        ctx.quarters = null;
+        ctx.asOf = ly.end;
+        ctx.annual = ly.label;
+      }
       if (!isFinite(ctx.growth1y)) ctx.growth1y = null;
       var key = "il-proj-" + S.t, saved = null;
       try { saved = JSON.parse(localStorage.getItem(key) || "null"); } catch (_) {}
@@ -1572,6 +1706,8 @@
 
   function renderProjection(box, ctx, M, def, key) {
     var V = IL.valuation;
+    /* 20-F filers start from their latest fiscal year, and say so. */
+    var ltm = ctx.annual ? ctx.annual.replace(/^FY\s*/, "fiscal ") : "last 12 months", Ltm = ltm.charAt(0).toUpperCase() + ltm.slice(1);
     if (!IL.isPro() && M.years > 5) M.years = 5;
     function pctIn(v) { return (Math.round(v * 1000) / 10).toString(); }
     var N_ = function () { return M.years; };
@@ -1583,9 +1719,9 @@
         '<div class="row wrap"><div class="seg" role="group" aria-label="Years ahead" id="pj-years">' + horizons.map(function (n) { return '<button type="button" data-years="' + n + '" aria-pressed="' + (M.years === n) + '">' + n + " years" + (n === 10 && !IL.isPro() ? ' <span class="tag gold" style="margin-left:4px">Pro</span>' : "") + "</button>"; }).join("") + "</div>" +
         '<select class="input val-versions" id="val-versions" aria-label="Saved versions"><option value="">Saved versions</option></select><button class="btn sm" type="button" id="val-save">Save version</button><button class="btn sm ghost" type="button" id="val-reset">Reset</button></div></div>' +
       '<section class="card flush" id="val-cases" data-w="csv" data-w-title="Projection cases"><div class="tbl-wrap"><table class="tbl val-tbl"><thead><tr><th></th>' + CASES.map(function (c) { return '<th class="val-' + c + '">' + CASE_LABEL[c] + "</th>"; }).join("") + "</tr></thead><tbody>" +
-        valRow("growth", "Revenue growth, first year", "%", "How fast sales grow next year." + (ctx.growth1y !== null ? " Last 12 months: " + F.spct(ctx.growth1y * 100) + "." : "")) +
+        valRow("growth", "Revenue growth, first year", "%", "How fast sales grow next year." + (ctx.growth1y !== null ? " " + Ltm + ": " + F.spct(ctx.growth1y * 100) + "." : "")) +
         valRow("growthEnd", "Revenue growth, final year", "%", "Growth moves in a straight line from the first-year rate to this one. Few companies keep growing fast for long; most settle at 2–6%.") +
-        valRow("margin", "Net profit margin, final year", "%", "Share of revenue kept as profit by the final year. It moves in a straight line from today’s. " + (ctx.margin !== null ? "Last 12 months: " + F.pct(ctx.margin * 100) + "." : "")) +
+        valRow("margin", "Net profit margin, final year", "%", "Share of revenue kept as profit by the final year. It moves in a straight line from today’s. " + (ctx.margin !== null ? Ltm + ": " + F.pct(ctx.margin * 100) + "." : "")) +
         valRow("exitPE", "P/E in the final year", "×", "What investors pay for each $1 of earnings at the end. Fast growers usually get higher multiples; mature companies lower. " + (ctx.pe ? "Today: " + F.mult(ctx.pe) + "." : "")) +
         '<tr class="val-out"><td id="o-fp-h">Price in ' + M.years + " years</td>" + CASES.map(function (c) { return '<td id="o-fp-' + c + '"></td>'; }).join("") + "</tr>" +
         '<tr class="val-out"><td>Yearly return from today ' + IL.tip("The compound yearly return if you buy at today’s price and the case plays out. Dividends are not included.") + "</td>" + CASES.map(function (c) { return '<td id="o-ar-' + c + '"></td>'; }).join("") + "</tr>" +
@@ -1597,7 +1733,7 @@
         '<label class="field" style="flex-direction:row;align-items:center;gap:10px">Share count change per year ' + IL.tip("Negative if the company buys back shares; positive if it issues new ones (for example to pay staff or buy a company).") + ' <input class="input num val-in" style="width:84px" id="v-sh" inputmode="decimal" value="' + pctIn(M.shareChange) + '"> %</label></div></section>' +
       '<section class="card flush" id="pj-chart-card" data-w="expand" data-w-title="Price path"><div class="card-h"><h3 class="card-t">Where each case takes the price</h3><span class="card-sub">Each year’s earnings at the final-year P/E, against today’s price</span></div><div class="pj-chart" id="pj-chart"></div></section>' +
       '<section class="card" id="pj-seeds"><h3 class="card-t">Where the starting numbers come from</h3><ul class="pj-notes">' + def.notes.map(function (n) { return "<li>" + h(n) + "</li>"; }).join("") + "</ul>" +
-        '<p class="note">From SEC filings' + (ctx.asOf ? " through the quarter to " + F.date(ctx.asOf) : "") + '. Bear and bull start from the same history: bear grows at 60% of the base rate, keeps 85% of the margin and gets a 20% lower P/E; bull the reverse. <a class="link" href="/learn/priced-in">How to use this</a></p></section>' +
+        '<p class="note">From SEC filings' + (ctx.asOf ? (ctx.annual ? " for the fiscal year to " : " through the quarter to ") + F.date(ctx.asOf) : "") + '. Bear and bull start from the same history: bear grows at 60% of the base rate, keeps 85% of the margin and gets a 20% lower P/E; bull the reverse. <a class="link" href="/learn/priced-in">How to use this</a></p></section>' +
       '<section class="card flush" id="val-years" data-w="expand,csv" data-w-title="Year by year"><div class="card-h"><h3 class="card-t">Year by year</h3><div class="seg" role="group" aria-label="Case" id="val-yr-seg"><button type="button" data-yr="bear" aria-pressed="false">Bear</button><button type="button" data-yr="base" aria-pressed="true">Base</button><button type="button" data-yr="bull" aria-pressed="false">Bull</button></div></div><div class="tbl-wrap"><table class="tbl" id="val-yr"></table></div><p class="note" style="padding:10px 20px 14px">Growth and the margin each move in a straight line from the first year to the last. “Price at the final P/E” shows what each year’s earnings would be worth at that multiple.</p></section>' +
       '<section class="card flush" id="val-whatif" data-w="expand,csv" data-w-title="What if"><div class="card-h"><h3 class="card-t">What if? Yearly return from today ' + IL.tip("Base case, with first-year growth and the final-year P/E changed. Green beats the return you require; amber makes money but less than that; red loses money.") + '</h3><span class="card-sub">Base-case margin and fade; rows = first-year growth, columns = final-year P/E</span></div><div class="tbl-wrap"><table class="tbl val-sens" id="val-sens"></table></div></section>' +
       '<section class="card flush" id="pj-dcf" data-w="expand,csv" data-w-title="Cash-flow value"><div class="card-h"><div><h3 class="card-t">Intrinsic value: discounted cash flow ' + IL.tip("A second way to value the same cases: the cash each one would leave for shareholders, year by year and after the final year, discounted back to today at the return investors demand for the risk.") + '</h3><span class="card-sub">Each case’s free cash flow, discounted back to today</span></div>' + (IL.isPro() ? "" : '<span class="tag gold">Pro</span>') + "</div>" +
@@ -1605,9 +1741,9 @@
       '<div class="grid-2">' +
         '<section class="card"><h3 class="card-t">Starting point</h3><div>' +
           '<div class="stat"><span class="k">Price</span><span class="v">' + F.price(ctx.price) + "</span></div>" +
-          '<div class="stat"><span class="k">Revenue, last 12 months</span><span class="v">' + F.money(ctx.revenue) + "</span></div>" +
-          '<div class="stat"><span class="k">Net margin, last 12 months</span><span class="v">' + (ctx.margin !== null ? F.pct(ctx.margin * 100) : "—") + "</span></div>" +
-          '<div class="stat"><span class="k">P/E, last 12 months</span><span class="v">' + (ctx.pe ? F.mult(ctx.pe) : "—") + "</span></div>" +
+          '<div class="stat"><span class="k">Revenue, ' + h(ltm) + '</span><span class="v">' + F.money(ctx.revenue) + "</span></div>" +
+          '<div class="stat"><span class="k">Net margin, ' + h(ltm) + '</span><span class="v">' + (ctx.margin !== null ? F.pct(ctx.margin * 100) : "—") + "</span></div>" +
+          '<div class="stat"><span class="k">P/E, ' + h(ltm) + '</span><span class="v">' + (ctx.pe ? F.mult(ctx.pe) : "—") + "</span></div>" +
           '<div class="stat" id="pj-pe-hist" hidden></div>' +
           '<div class="stat"><span class="k">Revenue growth, last year</span><span class="v ' + F.cls(ctx.growth1y) + '">' + (ctx.growth1y !== null ? F.spct(ctx.growth1y * 100) : "—") + "</span></div>" +
           '<div class="stat"><span class="k">Revenue growth, last two quarters</span><span class="v ' + F.cls(def.history.recent) + '">' + (def.history.recent !== null ? F.spct(def.history.recent * 100) : "—") + "</span></div>" +
@@ -1807,7 +1943,7 @@
         '<div class="pj-dcf-head" id="pj-dcf-implied"></div>' +
         '<p class="callout val-err" id="pj-dcf-err" role="alert" hidden></p>' +
         '<div class="tbl-wrap"><table class="tbl val-tbl"><thead><tr><th></th>' + CASES.map(function (c) { return '<th class="val-' + c + '">' + CASE_LABEL[c] + "</th>"; }).join("") + "</tr></thead><tbody>" +
-          dcfRow("Free-cash-flow margin, final year", "Operating cash flow minus capital spending, as a share of revenue, in the final year. It moves in a straight line from today’s." + (fcfMargin0 !== null ? " Last 12 months: " + F.pct(fcfMargin0 * 100) + "." : "") + " Mature companies often turn most of their net profit into free cash; heavy spenders less.") +
+          dcfRow("Free-cash-flow margin, final year", "Operating cash flow minus capital spending, as a share of revenue, in the final year. It moves in a straight line from today’s." + (fcfMargin0 !== null ? " " + Ltm + ": " + F.pct(fcfMargin0 * 100) + "." : "") + " Mature companies often turn most of their net profit into free cash; heavy spenders less.") +
           '<tr class="val-out"><td>Value per share ' + IL.tip("Free cash flow for each year of the case and for every year after it (growing at the rate below), discounted back to today, plus net cash, divided by today’s diluted shares.") + "</td>" + CASES.map(function (c) { return '<td id="d-v-' + c + '"></td>'; }).join("") + "</tr>" +
           '<tr class="val-out"><td>Against today’s price</td>' + CASES.map(function (c) { return '<td id="d-u-' + c + '"></td>'; }).join("") + "</tr>" +
           "<tr><td>Share of value from after year " + M.years + " " + IL.tip("How much of the value comes from cash flows beyond the projection. Above about 75%, the answer rests mostly on the long-run assumptions, so treat it with care.") + "</td>" + CASES.map(function (c) { return '<td id="d-t-' + c + '"></td>'; }).join("") + "</tr>" +
@@ -2042,7 +2178,7 @@
         return;
       }
       var q = quarterly(res.data);
-      if (!res.ok || q.length < 2) { last.innerHTML = '<h2 class="card-t">Last quarter</h2><p class="muted">Not available.</p>'; trend.innerHTML = ""; chart.innerHTML = ""; return; }
+      if (!res.ok || q.length < 2) { last.innerHTML = '<h2 class="card-t">Last quarter</h2><p class="muted" style="font-size:13.5px">' + h((res.data && res.data.annualOnly && res.data.error) || "Not available.") + "</p>"; trend.innerHTML = ""; chart.innerHTML = ""; return; }
       var l = q[q.length - 1], ago = q.length >= 5 ? q[q.length - 5] : null;
       var rg = ago ? growth(N(l.revenue), N(ago.revenue)) : null;
       last.innerHTML = '<h2 class="card-t">Last quarter</h2><div class="big-num num">' + F.money(l.revenue) + ' <span class="' + F.cls(rg) + '" style="font-size:15px">' + F.spct(rg, 0) + "</span></div><span class=\"card-sub\">Revenue, quarter ended " + F.date(l.end) + " · EPS " + F.eps(l.eps) + "</span>";
@@ -2148,12 +2284,13 @@
   var FILING_HELP = {
     "10-K": "Annual report", "10-Q": "Quarterly report", "8-K": "Major event or results", "DEF 14A": "Proxy: pay and shareholder votes",
     "4": "Insider trade", "S-1": "Registration", "SC 13G": "5%+ owner", "SC 13G/A": "5%+ owner update", "SC 13D": "Activist 5%+ owner",
-    "144": "Planned insider sale", "3": "New insider", "10-K/A": "Annual report amendment", "10-Q/A": "Quarterly report amendment", "20-F": "Annual report (foreign)", "6-K": "Foreign issuer report",
+    "144": "Planned insider sale", "3": "New insider", "10-K/A": "Annual report amendment", "10-Q/A": "Quarterly report amendment", "20-F": "Annual report (foreign company)", "20-F/A": "Annual report amendment (foreign company)", "40-F": "Annual report (Canadian company)",
+    "6-K": "Interim report or announcement (foreign company)", "F-1": "Registration (foreign company)",
   };
   function tabFilings(box) {
     box.innerHTML =
       '<div class="section-h"><div><h2 class="section-t">SEC filings</h2><p class="card-sub">Everything the company files with the SEC, newest first</p></div>' +
-        '<div class="seg" role="group" aria-label="Filter filings" id="fl-f"><button type="button" data-ff="all" aria-pressed="true">All</button><button type="button" data-ff="reports" aria-pressed="false">10-K and 10-Q</button><button type="button" data-ff="8-K" aria-pressed="false">8-K</button><button type="button" data-ff="insider" aria-pressed="false">Insider</button><button type="button" data-ff="proxy" aria-pressed="false">Proxy</button></div></div>' +
+        '<div class="seg" role="group" aria-label="Filter filings" id="fl-f"><button type="button" data-ff="all" aria-pressed="true">All</button><button type="button" data-ff="reports" aria-pressed="false">Reports</button><button type="button" data-ff="8-K" aria-pressed="false">8-K / 6-K</button><button type="button" data-ff="insider" aria-pressed="false">Insider</button><button type="button" data-ff="proxy" aria-pressed="false">Proxy</button></div></div>' +
       '<section class="card flush" id="fl-list"><div style="padding:20px">' + sk(160) + "</div></section>";
     D.sec().then(function (res) {
       var el = IL.$("#fl-list"); if (!el) return;
@@ -2168,8 +2305,8 @@
       var filter = "all";
       function keep(f) {
         var form = String(f.form || "");
-        if (filter === "reports") return /^10-[KQ]/.test(form);
-        if (filter === "8-K") return /^8-K/.test(form);
+        if (filter === "reports") return /^(10-[KQ]|20-F|40-F)/.test(form);
+        if (filter === "8-K") return /^(8-K|6-K)/.test(form);
         if (filter === "insider") return /^(3|4|5|144)(\/A)?$/.test(form);
         if (filter === "proxy") return /14A/.test(form);
         return true;

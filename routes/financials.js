@@ -20,7 +20,7 @@ const { db }           = require("../lib/db");
 const { requirePro, requireAccount, reconcileEffectivePlan, normalizeTicker, FREE_DAILY_LIMIT, GUEST_DAILY_LIMIT } = require("../lib/plan");
 const { deriveEarnings, loadCompanyFacts, loadFinnhubResearch, loadPriceHistory } = require("../lib/stock-research");
 
-const { buildQuarterlyHistory, attachPrices } = require("../lib/fundamentals-history");
+const { buildQuarterlyHistory, annualHistory, attachPrices } = require("../lib/fundamentals-history");
 const secUniverse = require("../lib/sec-universe");
 const secFilings = require("../lib/sec-filings");
 const sec13f = require("../lib/sec-13f");
@@ -120,33 +120,13 @@ router.get("/financials/:ticker", requireAccount, async (req, res) => {
   if (!ticker) return;
 
   try {
-    // Step 1: Resolve CIK from SEC authoritative ticker map
-    let cik = null;
-    try {
-      const r = await fetchWithTimeout("https://www.sec.gov/files/company_tickers.json", { headers: { "User-Agent": UA } }, 6000);
-      if (r.ok) {
-        const data  = await r.json();
-        const entry = Object.values(data).find(e => e.ticker?.toUpperCase() === ticker);
-        if (entry) cik = String(entry.cik_str).padStart(10, "0");
-      }
-    } catch (_) {}
-
-    // Fallback: EDGAR full-text search
-    if (!cik) {
-      try {
-        const r = await fetchWithTimeout(
-          `https://efts.sec.gov/LATEST/search-index?q=%22${encodeURIComponent(ticker)}%22&forms=10-K`,
-          { headers: { "User-Agent": UA, "Accept": "application/json" } }, 5000
-        );
-        if (r.ok) {
-          const d   = await r.json();
-          const hit = (d?.hits?.hits || [])[0];
-          if (hit?._source?.entity_id) cik = String(hit._source.entity_id).padStart(10, "0");
-        }
-      } catch (_) {}
-    }
-
-    if (!cik) {
+    /* Company facts through loadCompanyFacts: cached, and for a foreign
+       filer already caught up on its newest 20-F and converted to US dollars
+       per US-listed share (lib/sec-foreign.js). */
+    let company = null;
+    try { company = await loadCompanyFacts(ticker); }
+    catch (e) {
+      if (!/identifier unavailable/i.test(String(e && e.message))) throw e;
       console.log(`[financials] ${ticker}: CIK not found (ETF/fund)`);
       return res.json({
         noStatements: true,
@@ -155,17 +135,10 @@ router.get("/financials/:ticker", requireAccount, async (req, res) => {
         quoteSummary: { result: [{ defaultKeyStatistics:{}, financialData:{} }] },
       });
     }
-
-    console.log(`[financials] ${ticker}: CIK=${cik}`);
-
-    // Step 2: XBRL company facts
-    const factsResp = await fetchWithTimeout(
-      `https://data.sec.gov/api/xbrl/companyfacts/CIK${cik}.json`,
-      { headers: { "User-Agent": UA } }, 15000
-    );
-    if (!factsResp.ok) throw new Error(`companyfacts ${factsResp.status}`);
-    const facts = await factsResp.json();
-    const gaap  = facts.facts?.["us-gaap"] || {};
+    const facts = company.facts;
+    const basis = facts.basis || null;
+    /* One namespace: US GAAP names win where both taxonomies use a name. */
+    const gaap  = { ...(facts.facts?.["ifrs-full"] || {}), ...(facts.facts?.["us-gaap"] || {}) };
 
     // Step 3: Extract annual (10-K) series for a concept list.
     // Facts are grouped by PERIOD END year (u.end), not filing fiscal year —
@@ -181,7 +154,7 @@ router.get("/financials/:ticker", requireAccount, async (req, res) => {
         const unitMap = gaap[concept]?.units || {};
         const units   = unitMap.USD || unitMap["USD/shares"] || unitMap.shares || [];
         for (const u of units) {
-          if (u.form !== "10-K" && u.form !== "10-K/A") continue;
+          if (!/^(10-K|20-F|40-F)/.test(u.form || "")) continue;
           if (!u.end) continue;
           if (u.start) {
             const days = (new Date(u.end) - new Date(u.start)) / 86400000;
@@ -202,30 +175,31 @@ router.get("/financials/:ticker", requireAccount, async (req, res) => {
     const ttmValue = concepts => ttmFromFacts(gaap, concepts);
     const latestShares = () => latestSharesFromFacts(facts);
 
-    const revSeries    = annualSeries(["Revenues","RevenueFromContractWithCustomerExcludingAssessedTax","SalesRevenueNet","RevenueFromContractWithCustomerIncludingAssessedTax","RevenuesNetOfInterestExpense"], { pickMax: true });
-    const cogsSeries   = annualSeries(["CostOfGoodsAndServicesSold","CostOfRevenue","CostOfGoodsSold"]);
+    // US GAAP names, then the IFRS names 20-F/40-F filers use for the same line.
+    const revSeries    = annualSeries(["Revenues","RevenueFromContractWithCustomerExcludingAssessedTax","SalesRevenueNet","RevenueFromContractWithCustomerIncludingAssessedTax","RevenuesNetOfInterestExpense","Revenue","RevenueFromContractsWithCustomers"], { pickMax: true });
+    const cogsSeries   = annualSeries(["CostOfGoodsAndServicesSold","CostOfRevenue","CostOfGoodsSold","CostOfSales"]);
     const gpSeries     = annualSeries(["GrossProfit"]);
-    const opexSeries   = annualSeries(["OperatingExpenses","CostsAndExpenses"]);
-    const opinSeries   = annualSeries(["OperatingIncomeLoss"]);
-    const niSeries     = annualSeries(["NetIncomeLoss","ProfitLoss"]);
-    const epsBasSeries = annualSeries(["EarningsPerShareBasic"]);
-    const epsDilSeries = annualSeries(["EarningsPerShareDiluted"]);
-    const cashSeries   = annualSeries(["CashAndCashEquivalentsAtCarryingValue","Cash"]);
+    const opexSeries   = annualSeries(["OperatingExpenses","CostsAndExpenses","OperatingExpense"]);
+    const opinSeries   = annualSeries(["OperatingIncomeLoss","ProfitLossFromOperatingActivities"]);
+    const niSeries     = annualSeries(["NetIncomeLoss","ProfitLossAttributableToOwnersOfParent","ProfitLossAttributableToOrdinaryEquityHoldersOfParentEntity","ProfitLoss"]);
+    const epsBasSeries = annualSeries(["EarningsPerShareBasic","BasicEarningsLossPerShare"]);
+    const epsDilSeries = annualSeries(["EarningsPerShareDiluted","DilutedEarningsLossPerShare"]);
+    const cashSeries   = annualSeries(["CashAndCashEquivalentsAtCarryingValue","Cash","CashAndCashEquivalents"]);
     const stiSeries    = annualSeries(["ShortTermInvestments","AvailableForSaleSecuritiesCurrent"]);
-    const tcaSeries    = annualSeries(["AssetsCurrent"]);
-    const tclSeries    = annualSeries(["LiabilitiesCurrent"]);
-    const invSeries    = annualSeries(["InventoryNet","InventoryFinishedGoodsNetOfAllowancesCustomerAdvancesAndProgressBillings"]);
+    const tcaSeries    = annualSeries(["AssetsCurrent","CurrentAssets"]);
+    const tclSeries    = annualSeries(["LiabilitiesCurrent","CurrentLiabilities"]);
+    const invSeries    = annualSeries(["InventoryNet","InventoryFinishedGoodsNetOfAllowancesCustomerAdvancesAndProgressBillings","Inventories"]);
     const tasSeries    = annualSeries(["Assets"]);
-    const ltdSeries    = annualSeries(["LongTermDebt","LongTermDebtNoncurrent"]);
+    const ltdSeries    = annualSeries(["LongTermDebt","LongTermDebtNoncurrent","LongtermBorrowings","NoncurrentPortionOfNoncurrentBorrowings","Borrowings"]);
     const tlbSeries    = annualSeries(["Liabilities"]);
-    const equSeries    = annualSeries(["StockholdersEquity","StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest"]);
-    const ocfSeries    = annualSeries(["NetCashProvidedByUsedInOperatingActivities"]);
-    const capexSeries  = annualSeries(["PaymentsToAcquirePropertyPlantAndEquipment","PaymentsToAcquireProductiveAssets","CapitalExpenditures"]);
-    const icfSeries    = annualSeries(["NetCashProvidedByUsedInInvestingActivities"]);
-    const fcfSeries    = annualSeries(["NetCashProvidedByUsedInFinancingActivities"]);
-    const cchSeries    = annualSeries(["CashAndCashEquivalentsPeriodIncreaseDecrease","NetIncreaseDecreaseInCashAndCashEquivalents"]);
-    const shareSeries  = annualSeries(["WeightedAverageNumberOfDilutedSharesOutstanding","CommonStockSharesOutstanding"]);
-    const intSeries    = annualSeries(["InterestExpenseNonOperating","InterestExpense"]);
+    const equSeries    = annualSeries(["StockholdersEquity","StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest","EquityAttributableToOwnersOfParent","Equity"]);
+    const ocfSeries    = annualSeries(["NetCashProvidedByUsedInOperatingActivities","CashFlowsFromUsedInOperatingActivities"]);
+    const capexSeries  = annualSeries(["PaymentsToAcquirePropertyPlantAndEquipment","PaymentsToAcquireProductiveAssets","CapitalExpenditures","PurchaseOfPropertyPlantAndEquipmentClassifiedAsInvestingActivities","PurchaseOfPropertyPlantAndEquipmentIntangibleAssetsOtherThanGoodwillInvestmentPropertyAndOtherNoncurrentAssets"]);
+    const icfSeries    = annualSeries(["NetCashProvidedByUsedInInvestingActivities","CashFlowsFromUsedInInvestingActivities"]);
+    const fcfSeries    = annualSeries(["NetCashProvidedByUsedInFinancingActivities","CashFlowsFromUsedInFinancingActivities"]);
+    const cchSeries    = annualSeries(["CashAndCashEquivalentsPeriodIncreaseDecrease","NetIncreaseDecreaseInCashAndCashEquivalents","IncreaseDecreaseInCashAndCashEquivalents"]);
+    const shareSeries  = annualSeries(["WeightedAverageNumberOfDilutedSharesOutstanding","CommonStockSharesOutstanding","AdjustedWeightedAverageShares"]);
+    const intSeries    = annualSeries(["InterestExpenseNonOperating","InterestExpense","FinanceCosts"]);
 
     const backbone = revSeries.length ? revSeries : (niSeries.length ? niSeries : opinSeries);
     if (!backbone.length) {
@@ -245,8 +219,20 @@ router.get("/financials/:ticker", requireAccount, async (req, res) => {
       return e ? { raw: e.val } : null;
     }
 
+    /* Where each year came from: the annual report (10-K, 20-F or 40-F),
+       its filing date and accession number, and for a foreign filer the
+       reported figure, its currency and the rate it was converted at. */
+    const sourceFor = yr => {
+      const f = [revSeries, niSeries, opinSeries].map(sr => sr.find(e => String(e.end?.slice(0, 4)) === yr)).find(Boolean);
+      if (!f) return null;
+      const out = { form: f.form || null, filed: f.filed || null, accn: f.accn || null, end: f.end, start: f.start || null };
+      if (f.cur && Number.isFinite(f.orig) && Number.isFinite(f.rate)) Object.assign(out, { currency: f.cur, orig: f.orig, rate: f.rate });
+      if (out.accn && company.cik) out.url = `https://www.sec.gov/Archives/edgar/data/${Number(company.cik)}/${out.accn.replace(/-/g, "")}/`;
+      return out;
+    };
     const incS = years.map(yr => ({
       endDate:               { fmt: yr, raw: Math.floor(new Date(`${yr}-12-31`).getTime() / 1000) },
+      source:                sourceFor(yr),
       totalRevenue:          pickVal(revSeries,    yr),
       costOfRevenue:         pickVal(cogsSeries,   yr),
       grossProfit:           pickVal(gpSeries,     yr),
@@ -403,6 +389,7 @@ router.get("/financials/:ticker", requireAccount, async (req, res) => {
     console.log(`[financials] ${ticker}: EDGAR OK — years: ${years.join(", ")}`);
     const hasFinnhubMetrics = Object.keys(m).length > 0;
     return res.json({
+      basis,
       impliedLens: {
         synthetic: false,
         source: hasFinnhubMetrics ? "SEC EDGAR XBRL + Finnhub metrics" : "SEC EDGAR XBRL",
@@ -472,8 +459,29 @@ router.get("/fundamentals/history/:ticker", requireAccount, async (req, res) => 
     let prices = null, priceNote = null;
     try { prices = await loadPriceHistory(ticker, { range: "10y", interval: "1wk" }); }
     catch (e) { priceNote = "Price history unavailable; valuation ratios are hidden."; }
+    const basis = company.facts?.basis || null;
     const quarters = buildQuarterlyHistory(company.facts, { splits: prices ? prices.splits : [] });
+    /* A link to the filing behind each row, from its accession number. */
+    const archive = accn => accn && company.cik ? `https://www.sec.gov/Archives/edgar/data/${Number(company.cik)}/${String(accn).replace(/-/g, "")}/` : null;
     if (quarters.length < 4) {
+      /* Most 20-F filers publish quarters only as 6-K press releases with no
+         XBRL figures: the history is their annual reports. */
+      const annual = annualHistory(company.facts);
+      if (annual.length) {
+        annual.forEach(y => { if (y.src) y.src.url = archive(y.src.accn); });
+        if (prices) attachPrices(annual, prices.bars);
+        const form = basis?.annualForm || "10-K";
+        const body = {
+          ticker, name: company.name || ticker, quarters: [], annual, annualOnly: true, basis, filings: {},
+          error: basis?.foreign
+            ? `${company.name || ticker} reports quarterly results in Form 6-K press releases, which carry no machine-readable figures, so quarters can't be shown. The figures here are from its annual Form ${form}.`
+            : "Quarterly statements are not available for this company; the figures here are from its annual reports.",
+          priceNote, impliedLens: company.provenance || null,
+        };
+        if (historyCache.size > 400) historyCache.clear();
+        historyCache.set(ticker, { at: Date.now(), body });
+        return res.json(body);
+      }
       const foreign = hasOnlyAnnualForeignReports(company.facts);
       return res.status(404).json({
         error: foreign
@@ -483,12 +491,17 @@ router.get("/fundamentals/history/:ticker", requireAccount, async (req, res) => 
       });
     }
     if (prices) attachPrices(quarters, prices.bars);
-    // Each quarter's 10-Q/10-K, for the quarterly statement tables' links.
+    // Each quarter's 10-Q/10-K (or 6-K / 20-F), for the statement tables' links.
     const filings = await secEarnings.filingLinks(ticker, quarters.map(q => q.end)).catch(() => ({}));
+    for (const q of quarters) {
+      if (q.src) q.src.url = archive(q.src.accn);
+      if (!filings[q.end] && q.src && q.src.accn) filings[q.end] = { form: q.src.form, filed: q.src.filed, url: q.src.url };
+    }
     const body = {
       ticker,
       name: company.name || ticker,
       quarters,
+      basis,
       filings,
       splits: quarters.splits || [],
       calendar: "Quarters that line up with the calendar are labelled Q1–Q4; others by the month they end.",
@@ -656,7 +669,8 @@ router.get("/sec/:ticker", requirePro, async (req, res) => {
 
     const recent  = sub.filings?.recent;
     const filings = [];
-    const TYPES   = new Set(["10-K","10-Q","8-K","DEF 14A","S-1","10-K/A","10-Q/A"]);
+    // Foreign companies: 20-F / 40-F annual reports, 6-K interim reports, F-1 listings.
+    const TYPES   = new Set(["10-K","10-Q","8-K","DEF 14A","S-1","10-K/A","10-Q/A","20-F","20-F/A","40-F","40-F/A","6-K","F-1"]);
     if (recent && recent.form) {
       for (let i = 0; i < recent.form.length && filings.length < 40; i++) {
         if (!TYPES.has(recent.form[i])) continue;

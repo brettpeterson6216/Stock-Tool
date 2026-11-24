@@ -159,8 +159,14 @@ test("next earnings is estimated from past results filings and labelled as an es
 
 test("SEC snapshots refresh on a new 10-Q/10-K or after a month", () => {
   const { needsRefresh } = require("../lib/sec-universe");
-  const entry = { snap: { asOf: "2026-08-01" }, fetchedAt: Date.parse("2026-08-02") };
+  const entry = { snap: { asOf: "2026-08-01", quarters: 12 }, fetchedAt: Date.parse("2026-08-02") };
   assert.equal(needsRefresh(entry, [{ form: "8-K", filingDate: "2026-09-01" }], Date.parse("2026-08-20")), false);
+  // A foreign filer: a 6-K counts only when it carries XBRL figures.
+  const fpi = { snap: { asOf: "2026-08-01", quarters: 0, reporting: { foreign: true } }, fetchedAt: Date.parse("2026-08-02") };
+  assert.equal(needsRefresh(fpi, [{ form: "6-K", filingDate: "2026-08-10", xbrl: false }], Date.parse("2026-08-20")), false);
+  assert.equal(needsRefresh(fpi, [{ form: "6-K", filingDate: "2026-08-10", xbrl: true }], Date.parse("2026-08-20")), true);
+  // Snapshots from before foreign filers were read are rebuilt once.
+  assert.equal(needsRefresh({ snap: { asOf: "2026-08-01", quarters: 0 }, fetchedAt: Date.parse("2026-08-02") }, [], Date.parse("2026-08-03")), true);
   assert.equal(needsRefresh(entry, [{ form: "10-Q", filingDate: "2026-10-30" }], Date.parse("2026-10-31")), true);
   assert.equal(needsRefresh(entry, [], Date.parse("2026-09-15")), true);
   assert.equal(needsRefresh(null, []), true);
