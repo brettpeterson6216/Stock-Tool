@@ -423,8 +423,20 @@ a,button,label{touch-action:manipulation}
        already Pro → nothing to buy
      The old app's upgrade dialog is no longer on the way to paying. */
   var PENDING = "il-pending-checkout";
+  /* One checkout at a time. Arriving from sign-up starts checkout on its
+     own, and Stripe takes a few seconds to answer; without this the page
+     looked idle, people pressed the button again, and a second checkout
+     raced the first. */
+  var checkoutBusy = false;
+  function busyButtons(on) {
+    Array.prototype.forEach.call(document.querySelectorAll("[data-checkout]"), function (el) {
+      if (on) { if (!el.hasAttribute("data-label")) el.setAttribute("data-label", el.textContent); el.setAttribute("aria-busy", "true"); el.textContent = "Opening secure checkout\u2026"; }
+      else if (el.hasAttribute("data-label")) { el.textContent = el.getAttribute("data-label"); el.removeAttribute("data-label"); el.removeAttribute("aria-busy"); }
+    });
+  }
   function startCheckout(plan, btn) {
     plan = plan === "annual" ? "annual" : "monthly";
+    if (checkoutBusy) { toast("Opening secure checkout\u2026", 4000); return Promise.resolve(); }
     return me().then(function (u) {
       if (!u) {
         track("checkout_requires_signup", { plan: plan, path: location.pathname });
@@ -432,9 +444,10 @@ a,button,label{touch-action:manipulation}
         return;
       }
       if (tier(u) === "pro") { toast(u.plan === "trial" ? "You are already on a Pro trial." : "You are already on Pro."); return; }
-      var label = btn ? btn.textContent : "";
-      if (btn) { btn.setAttribute("aria-busy", "true"); btn.textContent = "Opening secure checkout\u2026"; }
-      function restore() { if (btn) { btn.removeAttribute("aria-busy"); btn.textContent = label; } }
+      checkoutBusy = true;
+      busyButtons(true);
+      toast("Opening secure checkout\u2026", 15000);
+      function restore() { checkoutBusy = false; busyButtons(false); }
       return post("/api/stripe/create-checkout", { annual: plan === "annual" }).then(function (j) {
         if (j && j.url && /^https:\/\//.test(j.url)) { try { localStorage.removeItem(PENDING); } catch (_) {} location.href = j.url; return; }
         restore();
