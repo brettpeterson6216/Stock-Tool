@@ -291,6 +291,23 @@
 .lxp-hero h1 em { font-style: normal !important; color: var(--rp-gold) !important; }
 .lxp-hero p { font: 400 clamp(15px, 1.4vw, 18px)/1.6 var(--rp-sans) !important; margin: 0 auto !important; max-width: 60ch !important; }
 
+/* Founding-member offer: one calm band above the plans. */
+.lxp-founding[hidden] { display: none !important; }
+.lxp-founding {
+  display: flex !important; align-items: center !important; justify-content: space-between !important; gap: 24px !important;
+  max-width: 900px !important; margin: 0 auto 28px !important; padding: clamp(20px, 2.6vw, 28px) clamp(20px, 3vw, 32px) !important;
+  border-radius: 18px !important; background: var(--rp-panel) !important; border: 1.5px solid var(--rp-gold-accent) !important; box-shadow: var(--rp-shadow) !important;
+}
+.lxp-founding-copy { min-width: 0 !important; }
+.lxp-founding-meta { display: block !important; font: 600 13px/1.4 var(--rp-sans) !important; color: var(--rp-gold) !important; margin: 0 0 8px !important; }
+.lxp-founding-meta b { font-weight: 800 !important; font-variant-numeric: tabular-nums !important; }
+.lxp-founding h2 { font: 750 clamp(20px, 2.2vw, 26px)/1.2 var(--rp-sans) !important; margin: 0 0 8px !important; text-align: left !important; }
+.lxp-founding p { font: 400 14.5px/1.55 var(--rp-sans) !important; margin: 0 !important; max-width: 56ch !important; }
+.lxp-founding-act { flex: 0 0 auto !important; display: flex !important; flex-direction: column !important; gap: 10px !important; min-width: 220px !important; }
+.lxp-founding-bar { height: 6px !important; border-radius: 999px !important; background: var(--rp-line) !important; overflow: hidden !important; }
+.lxp-founding-bar i { display: block !important; height: 100% !important; width: 4%; border-radius: inherit !important; background: var(--rp-gold) !important; }
+@media (max-width: 760px) { .lxp-founding { flex-direction: column !important; align-items: stretch !important; } .lxp-founding-act { min-width: 0 !important; } }
+
 .lxp-plans { display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 20px !important; max-width: 900px !important; margin: 0 auto !important; }
 .lxp-plan {
   position: relative !important; display: flex !important; flex-direction: column !important;

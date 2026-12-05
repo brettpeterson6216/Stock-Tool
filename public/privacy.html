@@ -161,7 +161,7 @@
     <p><strong>Request and security data</strong> — The application and its hosting provider process request metadata such as IP address, user agent, route, and timestamp to deliver requests, enforce rate limits, diagnose failures, and prevent abuse.</p>
 
     <h2>3. Cookies and Sessions</h2>
-    <p>We use two first-party cookies: <code>il.sid</code> maintains a signed-in session for up to seven days, and <code>il_gid</code> is a pseudonymous guest identifier used to enforce the no-account analysis allowance for up to 90 days. Both are <code>HttpOnly</code>, <code>SameSite=Lax</code>, and marked <code>Secure</code> in production. We do not use advertising cookies or third-party analytics scripts.</p>
+    <p>We use four first-party cookies: <code>il.sid</code> maintains a signed-in session for up to seven days; <code>il_gid</code> is a pseudonymous guest identifier used to enforce the no-account analysis allowance for up to 90 days; <code>il_src</code> remembers, for up to 90 days, where your first visit came from (for example a post on X, a video, or a search engine) so we can tell which of our links bring people to the site; and <code>il_vd</code> records the date of your last visit so each day's visit is counted once. All four are <code>HttpOnly</code>, <code>SameSite=Lax</code>, and marked <code>Secure</code> in production. We do not use advertising cookies or third-party analytics scripts.</p>
 
     <h2>4. How We Use Your Data</h2>
     <ul>

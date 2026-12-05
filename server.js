@@ -216,6 +216,17 @@ app.use(session({
   },
 }));
 
+/* Where visitors come from: first-touch source cookie and one "visit" event
+   per browser per day, recorded here so ad blockers can't hide it
+   (lib/acquisition.js). */
+app.use(require("./lib/acquisition").middleware({ ownHost: "impliedlens.com" }));
+
+/* Short link for posts and videos: impliedlens.com/founding?ref=x */
+app.get("/founding", (req, res) => {
+  const q = new URLSearchParams(req.query || {}).toString();
+  res.redirect(302, "/pricing" + (q ? "?" + q : "") + "#founding");
+});
+
 // ============================================================
 //  Route mounting
 // ============================================================
@@ -252,7 +263,8 @@ app.use([
 app.use("/api/logo", rateLimit({ windowMs: 60 * 1000, max: 600, standardHeaders: true, legacyHeaders: false }));
 
 app.use("/api",         authRouter);        // /api/auth/*, /api/saves, /api/admin/*
-app.use("/api",         billingRouter);     // /api/stripe/*
+app.use("/api",         billingRouter);     // /api/stripe/*, /api/offer
+app.use("/api",         require("./routes/admin")); // /api/admin/login, /api/admin/funnel
 app.use("/api",         marketDataRouter);  // /api/quote/*, /api/screener, /api/news/*, /api/market/*
 app.use("/api",         financialsRouter);  // /api/financials/*, /api/earnings/*, /api/metrics/*,
                                             // /api/sec/*, /api/estimates/*, /api/analyst/*,
@@ -593,6 +605,12 @@ app.get(["/data-sources", "/data-sources.html"],(_req, res) => sendPage(res, pat
 
 // Every other static page has an extension-less route; this one was missed, so
 // /admin-analytics fell through to the catch-all 404 handler.
+/* Owner-only funnel (routes/admin.js). Not indexed; the data behind it needs
+   the admin secret. */
+app.get(["/admin/funnel", "/admin"], (_req, res) => {
+  res.set("X-Robots-Tag", "noindex, nofollow");
+  sendPage(res, path.join(__dirname, "public", "app", "funnel.html"));
+});
 app.get(["/admin-analytics", "/admin-analytics.html"], (_req, res) =>
   sendPage(res, path.join(__dirname, "public", "admin-analytics.html"))
 );

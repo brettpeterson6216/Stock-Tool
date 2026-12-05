@@ -161,6 +161,19 @@
       <p>Start free with no card and no time limit. Upgrade when you want the valuation models and the professional data, and cancel any time. Pro for a whole year costs about what many stock research subscriptions charge for one month.</p>
     </header>
 
+    <!-- Founding members: shown only while /api/offer says places are left (founding-offer.js). -->
+    <section class="lxp-founding" id="founding" aria-labelledby="lxp-founding-title" hidden data-show="upgrade">
+      <div class="lxp-founding-copy">
+        <span class="lxp-founding-meta"><b data-offer="remaining">100</b> of <span data-offer="seats">100</span> founding places left &middot; closes <span data-offer="ends">January 31, 2027</span></span>
+        <h2 id="lxp-founding-title">Pro for <span data-offer="price">$39</span> a year, for as long as you stay</h2>
+        <p>Founding members pay <span data-offer="price">$39</span> a year instead of <span data-offer="regular">$59.99</span>, and keep that price at every renewal. Same {{TRIAL_DAYS}}-day free trial first; nothing is charged until it ends, and you can cancel any time.</p>
+      </div>
+      <div class="lxp-founding-act">
+        <a class="lxp-btn lxp-btn-gold" href="/signup?source=founding&amp;next=%2Fpricing%3Fcheckout%3Dannual" data-checkout="annual" data-show="upgrade">Claim a founding place</a>
+        <div class="lxp-founding-bar" aria-hidden="true"><i data-offer="fill"></i></div>
+      </div>
+    </section>
+
     <section class="lxp-plans" aria-label="Plans">
       <article class="lxp-plan">
         <h2>Free</h2>
@@ -193,7 +206,7 @@
         </ul>
         <a class="lxp-btn lxp-btn-gold" href="/signup?source=pricing_pro&amp;next=%2Fpricing%3Fcheckout%3Dmonthly" data-checkout="monthly" data-show="upgrade">Start {{TRIAL_DAYS}}-day free trial</a>
         <p class="lxp-cardline" data-show="upgrade" style="margin:8px 0 0;font-size:13px;color:var(--text2,#A3A9B1);text-align:center">{{TRIAL_CARD_SHORT}} &middot; nothing charged for {{TRIAL_DAYS}} days &middot; cancel any time from your account</p>
-        <a class="lxp-annual" href="/signup?source=pricing_pro&amp;next=%2Fpricing%3Fcheckout%3Dannual" data-checkout="annual" data-show="upgrade">Or start with yearly billing, {{PLAN_ANNUAL_PRICE}} a year</a>
+        <a class="lxp-annual" href="/signup?source=pricing_pro&amp;next=%2Fpricing%3Fcheckout%3Dannual" data-checkout="annual" data-show="upgrade" data-offer="annual-link">Or start with yearly billing, {{PLAN_ANNUAL_PRICE}} a year</a>
         <span class="lxp-btn lxp-btn-ghost lxp-current" data-show="pro" aria-disabled="true">Your current plan</span>
         <p class="lxp-fine" data-show="upgrade">The {{TRIAL_DAYS}}-day trial includes everything in Pro. {{TRIAL_CARD_COPY}} Cancel before the trial ends and you pay nothing. {{PROMOTION_COPY}}</p>
       </article>
@@ -266,6 +279,7 @@
     <a href="/">ImpliedLens</a>
   </footer>
   <script defer src="/site-nav.js?v=20260905-2"></script>
+  <script defer src="/founding-offer.js?v=20261205-1"></script>
   <script defer src="/ticker-search.js"></script>
 </body>
 </html>

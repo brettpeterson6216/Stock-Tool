@@ -1510,3 +1510,55 @@ test("the cash rate for Sharpe and Sortino is public and states its source", asy
   assert.ok(body.rate > 0 && body.rate < 0.2);
   assert.ok(body.source);
 });
+
+/* ── Founding offer and the owner's funnel ─────────────────────── */
+test("a tagged link sets the first-touch source and records one visit", async () => {
+  const res = await req("/research/NVDA?ref=x&c=launch", { headers: { accept: "text/html", "user-agent": "Mozilla/5.0 (smoke)" } });
+  const set = typeof res.headers.getSetCookie === "function" ? res.headers.getSetCookie() : [res.headers.get("set-cookie") || ""];
+  assert.ok(set.some(c => /^il_src=x%7Claunch%7C/.test(c)), set.join(" | "));
+  await new Promise(r => setTimeout(r, 50));
+  const { db } = require("../lib/db");
+  const rows = await db.execute("SELECT properties FROM analytics_events WHERE event = 'visit'");
+  const props = rows.rows.map(r => JSON.parse(r.properties));
+  assert.ok(props.some(p => p.source === "x" && p.campaign === "launch" && p.path === "/research/NVDA"));
+});
+
+test("sign-ups carry the first-touch source; the funnel credits it", async () => {
+  const today = new Date().toISOString().slice(0, 10);
+  const res = await req("/api/auth/signup", { method: "POST", headers: { cookie: `il_src=youtube%7Ctsmc%7C${today}` }, body: { email: "funnel1@test.com", password: "Password123" } });
+  assert.equal(res.status, 201);
+  await new Promise(r => setTimeout(r, 50));
+  assert.equal((await req("/api/admin/funnel")).status, 403);
+  const f = await req("/api/admin/funnel?days=7", { headers: { "X-Admin-Secret": process.env.ADMIN_SECRET } });
+  assert.equal(f.status, 200);
+  const body = await f.json();
+  assert.ok(body.funnel.signups >= 1);
+  const yt = body.sources.find(s => s.source === "youtube");
+  assert.ok(yt && yt.signups === 1, JSON.stringify(body.sources));
+  assert.ok(body.funnel.visitors >= 1);
+});
+
+test("the funnel page opens with the admin secret typed once, kept on the session", async () => {
+  const csrfRes = await req("/api/csrf");
+  const cookie = cookieFromResponse(csrfRes);
+  const { token } = await csrfRes.json();
+  const bad = await req("/api/admin/login", { method: "POST", headers: { cookie, "X-CSRF-Token": token }, body: { secret: "nope" } });
+  assert.equal(bad.status, 403);
+  const ok = await req("/api/admin/login", { method: "POST", headers: { cookie, "X-CSRF-Token": token }, body: { secret: process.env.ADMIN_SECRET } });
+  assert.equal(ok.status, 200);
+  const f = await req("/api/admin/funnel", { headers: { cookie } });
+  assert.equal(f.status, 200);
+  const page = await req("/admin/funnel", { headers: { accept: "text/html" } });
+  assert.equal(page.status, 200);
+  assert.match(page.headers.get("x-robots-tag") || "", /noindex/);
+});
+
+test("founding offer: public terms, closed without payments, short link keeps the tag", async () => {
+  const o = await (await req("/api/offer")).json();
+  assert.equal(o.price, "$39");
+  assert.equal(o.seats, 100);
+  assert.equal(o.open, false, "Stripe is not configured in tests");
+  const r = await req("/founding?ref=x&c=pinned");
+  assert.equal(r.status, 302);
+  assert.equal(r.headers.get("location"), "/pricing?ref=x&c=pinned#founding");
+});

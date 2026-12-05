@@ -189,7 +189,7 @@ a,button,label{touch-action:manipulation}
           '<span class="sw"><span class="sw-i sw-sun">' + SUN + '</span><span class="sw-i sw-moon">' + MOON + '</span><span class="sw-knob" part="knob"></span></span>' +
         "</button>" +
         '<a class="btn ghost" part="guest" id="login" href="/login">Log in</a>' +
-        '<a class="btn gold" part="guest" id="signup" href="/signup">Sign up<span class="long"> free</span></a>' +
+        '<a class="btn gold" part="guest" id="signup" href="/signup">Sign up<span class="long">&nbsp;free</span></a>' +
         '<button class="avatar" part="member" id="avatar" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="menu" aria-label="Account menu"></button>' +
         '<div class="menu" id="menu" role="menu" hidden>' +
           '<div class="head" id="mhead"></div>' +

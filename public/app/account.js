@@ -10,8 +10,9 @@
 
   function planText(u) {
     var p = u.effectivePlan || u.plan || "free";
-    if (p === "trial") return "Pro, free trial";
-    if (p === "pro") return "Pro";
+    var f = u.foundingMember ? " · Founding member" : "";
+    if (p === "trial") return "Pro, free trial" + f;
+    if (p === "pro") return "Pro" + f;
     return "Free";
   }
   function render(u) {

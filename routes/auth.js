@@ -146,7 +146,14 @@ router.post("/auth/signup",           authLimiter, async (req, res) => {
     await regenerateSession(req);
     req.session.userId = userId;
     // Fire-and-forget analytics
-    track("signup_completed", { plan: "free", ...acquisition }, req.sessionID, userId).catch(() => {});
+    /* First touch (lib/acquisition.js): the post, video or site that first
+       brought this browser here, which the funnel page credits for the
+       account and anything it later pays. */
+    const ft = require("../lib/acquisition").firstTouch(req);
+    track("signup_completed", {
+      plan: "free", ...acquisition,
+      first_source: ft ? ft.source : "direct", first_campaign: ft ? ft.campaign : null, first_seen: ft ? ft.firstSeen : null,
+    }, req.sessionID, userId).catch(() => {});
     // Send verification email (fire-and-forget — don't fail signup if email fails)
     const verifToken = _verifToken();
     const verifExpiry = Date.now() + 24 * 60 * 60 * 1000; // 24h
@@ -208,6 +215,11 @@ router.get("/auth/me", async (req, res) => {
     const user = result.rows[0] || null;
     if (user) {
       user.effectivePlan = await reconcileEffectivePlan(user);
+      /* Separate and forgiving: a missing column must never sign anyone out. */
+      try {
+        const f = await db.execute({ sql: "SELECT founding_member FROM users WHERE id = ?", args: [req.session.userId] });
+        user.foundingMember = Number(f.rows[0]?.founding_member || 0) === 1;
+      } catch (_) { user.foundingMember = false; }
       delete user.stripe_customer_id;
       delete user.stripe_subscription_id;
     }

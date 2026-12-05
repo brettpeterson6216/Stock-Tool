@@ -8,6 +8,7 @@ const { db }                                                    = require("../li
 const { subscriptionStatusToPlan } = require("../lib/plan");
 const { validateCsrf } = require("../lib/csrf");
 const { track }        = require("../lib/analytics");
+const founding         = require("../lib/founding");
 const { PRODUCT_CONFIG, verifyStripeCatalog } = require("../lib/product-config");
 const { STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET,
         STRIPE_PRICE_MONTHLY, STRIPE_PRICE_ANNUAL, APP_URL }   = require("../lib/config");
@@ -125,7 +126,14 @@ router.post("/stripe/create-checkout", validateCsrf, async (req, res) => {
         "Confirm the Stripe prices, then set it to 1 to make this block.");
     }
 
-    const metadata = { userId: String(req.session.userId) };
+    /* Founding members: annual checkouts carry the founding coupon while the
+       offer is open (lib/founding.js). Never fails a checkout: if Stripe
+       cannot be asked, the regular annual price is charged. */
+    const foundingCoupon = annual ? await founding.couponForCheckout(stripe).catch(e => {
+      console.error("[stripe] founding coupon unavailable:", e?.message || e);
+      return null;
+    }) : null;
+    const metadata = { userId: String(req.session.userId), ...(foundingCoupon ? { founding: "1" } : {}) };
     const params = {
       mode: "subscription",
       payment_method_types: ["card"],
@@ -138,6 +146,11 @@ router.post("/stripe/create-checkout", validateCsrf, async (req, res) => {
       metadata,
       allow_promotion_codes: PRODUCT_CONFIG.checkout.allowPromotionCodes,
     };
+    if (foundingCoupon) {
+      // Stripe takes either a set discount or the promotion-code box, not both.
+      params.discounts = [{ coupon: foundingCoupon }];
+      delete params.allow_promotion_codes;
+    }
     if (user.stripe_customer_id) {
       params.customer = user.stripe_customer_id;
     } else {
@@ -145,13 +158,14 @@ router.post("/stripe/create-checkout", validateCsrf, async (req, res) => {
     }
 
     const checkoutSession = await stripe.checkout.sessions.create(params, {
-      idempotencyKey: `checkout:${req.session.userId}:${annual ? "annual" : "monthly"}:${Math.floor(Date.now() / (5 * 60 * 1000))}`,
+      idempotencyKey: `checkout:${req.session.userId}:${annual ? "annual" : "monthly"}${foundingCoupon ? ":founding" : ""}:${Math.floor(Date.now() / (5 * 60 * 1000))}`,
     });
     track("checkout_started", {
       annual,
       plan: annual ? "annual" : "monthly",
       trialDays: PRODUCT_CONFIG.trial.days,
       promotionCodes: PRODUCT_CONFIG.checkout.allowPromotionCodes,
+      founding: !!foundingCoupon,
     },
           req.sessionID, req.session.userId).catch(() => {});
     res.json({ url: checkoutSession.url });
@@ -159,6 +173,18 @@ router.post("/stripe/create-checkout", validateCsrf, async (req, res) => {
     console.error("Stripe checkout error:", err);
     res.status(500).json({ error: "Could not create checkout session." });
   }
+});
+
+// ============================================================
+//  GET /api/offer — the founding-member offer, for the pricing page
+// ============================================================
+router.get("/offer", async (_req, res) => {
+  const s = await founding.status(stripe);
+  res.set("Cache-Control", "public, max-age=60");
+  res.json({
+    open: s.open, remaining: s.remaining, seats: s.seats, price: s.price, priceCents: s.priceCents,
+    regular: s.regular, savePercent: s.savePercent, endsOn: s.endsOn, endsLabel: s.endsLabel,
+  });
 });
 
 // ============================================================
@@ -206,7 +232,11 @@ router.post("/stripe/webhook", async (req, res) => {
           sql:  "UPDATE users SET plan=?, trial_ends_at=?, stripe_customer_id=?, stripe_subscription_id=? WHERE id=?",
           args: [plan, trialEnd, customerId || stripeId(sub.customer), subscriptionId, userId],
         });
-        track("checkout_completed", { plan, trial: plan === "trial" }, null, Number(userId)).catch(() => {});
+        const isFounding = sess.metadata?.founding === "1";
+        if (isFounding) {
+          await db.execute({ sql: "UPDATE users SET founding_member = 1 WHERE id = ?", args: [userId] }).catch(() => {});
+        }
+        track("checkout_completed", { plan, trial: plan === "trial", founding: isFounding }, null, Number(userId)).catch(() => {});
         break;
       }
       case "customer.subscription.updated": {
