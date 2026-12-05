@@ -112,6 +112,9 @@ test("catching up: the 20-F companyfacts lacks is read from its instance and bec
   near(snap.sharesOutstanding, 25932524521 / 5, 1e-12);
   near(snap.equity, 5355038700000 / 31, 1e-12, "balance sheet at the year-end rate");
   assert.equal(snap.reporting.currency, "TWD");
+  assert.equal(snap.asOf, "2026-04-16", "dated by the filing its figures came from");
+  assert.equal(sec.snapshotFromFacts(foreign.normalize(tsmFacts(), { ticker: "TSM", rates: TWD })).asOf, "2025-04-17",
+    "a cover page alone does not make the snapshot current, so it is rebuilt until the statements are in");
   const m = sec.metricsFrom(snap, { price: 300, ticker: "TSM" });
   near(m.peTTM, 300 / (65.47 * 5 / 31), 1e-9, "P/E on the ADS price and per-ADS earnings");
   near(m.revenueGrowthTTMYoy, ((3809054300000 / 31) / (2894307700000 / 32.1) - 1) * 100, 1e-9);

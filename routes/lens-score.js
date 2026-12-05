@@ -42,7 +42,8 @@ function storePayload(ticker, payload) {
     responseCache.delete(responseCache.keys().next().value);
   }
   const complete = (payload.provenance?.sources || []).every(source => source.status === "available")
-    && payload.grades?.status === "graded";
+    && payload.grades?.status === "graded"
+    && !payload.grades?.reporting?.pending;   // a foreign filer's newest filing still downloading: look again soon
   const ttlMs = complete ? (usMarketOpen() ? MARKET_HOURS_TTL_MS : RESPONSE_TTL_MS) : 15 * 1000;
   responseCache.set(ticker, { expiresAt: Date.now() + ttlMs, payload });
   if (payload?.score?.status === "graded") {
@@ -77,7 +78,7 @@ function reportingOf(snap) {
     period: snap.period?.label || null, periodEnd: snap.period?.end || snap.quarterEnd || null,
     basis: snap.basis || "ttm",
     currency: r?.currency || "USD", currencyName: r?.currencyName || null, symbol: r?.symbol || null,
-    converted: !!r?.converted, adsRatio: r?.adsRatio || 1,
+    converted: !!r?.converted, adsRatio: r?.adsRatio || 1, pending: !!r?.pending,
   };
 }
 

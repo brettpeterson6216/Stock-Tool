@@ -165,6 +165,10 @@ test("SEC snapshots refresh on a new 10-Q/10-K or after a month", () => {
   const fpi = { snap: { asOf: "2026-08-01", quarters: 0, reporting: { foreign: true } }, fetchedAt: Date.parse("2026-08-02") };
   assert.equal(needsRefresh(fpi, [{ form: "6-K", filingDate: "2026-08-10", xbrl: false }], Date.parse("2026-08-20")), false);
   assert.equal(needsRefresh(fpi, [{ form: "6-K", filingDate: "2026-08-10", xbrl: true }], Date.parse("2026-08-20")), true);
+  // Built while the newest filing was still downloading: rebuilt a minute later.
+  const pend = { snap: { asOf: "2026-08-01", quarters: 0, reporting: { foreign: true, pending: true } }, fetchedAt: Date.parse("2026-08-02T00:00:00Z") };
+  assert.equal(needsRefresh(pend, [], Date.parse("2026-08-02T00:00:30Z")), false);
+  assert.equal(needsRefresh(pend, [], Date.parse("2026-08-02T00:02:00Z")), true);
   // Snapshots from before foreign filers were read are rebuilt once.
   assert.equal(needsRefresh({ snap: { asOf: "2026-08-01", quarters: 0 }, fetchedAt: Date.parse("2026-08-02") }, [], Date.parse("2026-08-03")), true);
   assert.equal(needsRefresh(entry, [{ form: "10-Q", filingDate: "2026-10-30" }], Date.parse("2026-10-31")), true);
