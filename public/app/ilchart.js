@@ -219,10 +219,12 @@
     /* ── Scales ─────────────────────────────────────────────────────────── */
     function fit(pane, i0, i1) {
       if (pane.min != null) return { min: pane.min, max: pane.max };
-      var lo = Infinity, hi = -Infinity, hist = false;
+      var lo = Infinity, hi = -Infinity, hist = false, own = false;
       D.series.forEach(function (s) {
         if (paneOf(s) !== pane.id) return;
-        if (s.kind === "hist") { hist = true; return; }
+        /* hist in the price pane hugs its foot; in a pane of its own it has
+           that pane's scale, from zero. */
+        if (s.kind === "hist") { if (pane.id === "main") { hist = true; return; } own = true; lo = 0; }
         if (s.auto === false) return;
         if (s.kind === "bars") { if (0 < lo) lo = 0; if (0 > hi) hi = 0; }
         for (var i = i0; i <= i1; i++) {
@@ -233,6 +235,7 @@
       });
       D.lines.forEach(function (l) { if ((l.pane || "main") === pane.id && l.fit) { if (l.value < lo) lo = l.value; if (l.value > hi) hi = l.value; } });
       if (!fin(lo) || !fin(hi)) return null;
+      if (own) return hi > 0 ? { min: 0, max: hi * 1.08 } : null;
       if (hi === lo) { var e = Math.abs(lo) * 0.01 || 1; lo -= e; hi += e; }
       var pt = 0.1, pb = hist ? 0.24 : 0.1, r = (hi - lo) / (1 - pt - pb);
       return { min: lo - r * pb, max: hi + r * pt };
@@ -310,7 +313,13 @@
           ctx.beginPath(); ctx.moveTo(0, px(y)); ctx.lineTo(plotW, px(y)); ctx.stroke();
           if (!tags.some(function (t) { return t.id === p.id && Math.abs(t.y - y) < 15; })) ctx.fillText(fmt(v, tk.step), plotW + 8, y);
         });
-        if (p.id !== "main") { ctx.strokeStyle = T.line; ctx.beginPath(); ctx.moveTo(0, r.y - 0.5); ctx.lineTo(W, r.y - 0.5); ctx.stroke(); }
+        if (p.id !== "main") {
+          ctx.strokeStyle = T.line; ctx.beginPath(); ctx.moveTo(0, r.y - 0.5); ctx.lineTo(W, r.y - 0.5); ctx.stroke();
+          /* A volume pane is labelled with its tallest bar in view; its foot is zero. */
+          var top = 0;
+          D.series.forEach(function (s) { if (paneOf(s) === p.id && s.kind === "hist") for (var k = i0; k <= i1; k++) if (s.v[k] > top) top = s.v[k]; });
+          if (top) ctx.fillText(fmt(top), plotW + 8, clamp(Y(p.id, top), r.y + 7, r.y + r.h - 7));
+        }
         ctx.save(); ctx.beginPath(); ctx.rect(0, r.y, plotW, r.h); ctx.clip();
         D.lines.forEach(function (l) {
           if ((l.pane || "main") !== p.id) return;
@@ -408,13 +417,13 @@
       }
     }
     function drawHist(s, r, i0, i1, xs, barW) {
-      var max = 0, i, band = r.h * (s.band || 0.16), c = s.color ? col(s.color) : null, q = 1 / dpr, bw = barW * dpr;
+      var max = 0, i, band = r.h * (s.band || 0.16), c = s.color ? col(s.color) : null, q = 1 / dpr, bw = barW * dpr, own = r.id !== "main";
       for (i = i0; i <= i1; i++) if (s.v[i] > max) max = s.v[i];
       if (!max) return;
       var w = Math.max(1, Math.floor(bw) - (bw >= 4 ? Math.max(1, Math.round(dpr)) : 0)), base = Math.round((r.y + r.h) * dpr);
       for (i = i0; i <= i1; i++) {
         var v = s.v[i]; if (!(v > 0)) continue;
-        var ht = Math.max(1, Math.round(v / max * band * dpr));
+        var ht = Math.max(1, own ? base - Math.round(Y(r.id, v) * dpr) : Math.round(v / max * band * dpr));
         ctx.fillStyle = s.colors ? col(s.colors(i)) : c;
         ctx.fillRect((Math.round(xs[i] * dpr) - Math.floor(w / 2)) * q, (base - ht) * q, w * q, ht * q);
       }

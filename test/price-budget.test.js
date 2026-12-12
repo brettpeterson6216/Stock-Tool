@@ -197,3 +197,27 @@ test("a month of the refresh plan stays under Basic's ceiling", () => withKey(as
   const stale = universe.filter(t => T.daily.get(t).rows.at(-1).day < "2026-12-22").length;
   assert.equal(stale, 0, "every company has a close from the last week of the month");
 }));
+
+test("intraday running totals become per-interval bars inside the ET session", () => {
+  // Shape of Marketstack's IEX rows (NVDA, 2026-12-11): open fixed, high/low
+  // widening, volume cumulative, `close` stuck at the prior close.
+  const row = (utc, o, h, l, close, mslast, volume) => ({ date: `2026-12-11T${utc}:00+0000`, open: o, high: h, low: l, close, last: null, marketstack_last: mslast, volume });
+  const bars = T.normalizeIntraday([
+    row("14:00", 125.97, 126.56, 125.82, 125.57, 125.88, 708),       // 9:00 pre-market: baseline only
+    row("14:30", 125.97, 126.56, 125, 125.57, 125.52, 5708),
+    row("14:45", 125.97, 126.56, 124.285, 125.57, 124.495, 51544),
+    row("15:00", 125.97, 127.2, 124.285, 125.57, 127.1, 60000),
+    row("21:00", 127.4, 127.4, 127.4, 127.4, null, null),            // 4 PM print: folded in
+  ]);
+  assert.equal(bars.length, 3);
+  assert.deepEqual(bars.map(b => [b.o, b.c]), [[125.97, 125.52], [125.52, 124.495], [124.495, 127.4]]);
+  assert.deepEqual(bars.map(b => b.v), [5000, 45836, 8456]);
+  assert.deepEqual(bars.map(b => [b.h, b.l]), [[125.97, 125], [125.52, 124.285], [127.4, 124.495]]);
+  // Per-interval rows (no running totals) pass through untouched.
+  const plain = T.normalizeIntraday([
+    { date: "2026-12-11T14:30:00+0000", open: 10, high: 11, low: 9, close: 10.5, volume: 100 },
+    { date: "2026-12-11T14:45:00+0000", open: 10.5, high: 10.6, low: 10.1, close: 10.2, volume: 80 },
+    { date: "2026-12-11T15:00:00+0000", open: 10.2, high: 10.9, low: 10.2, close: 10.8, volume: 90 },
+  ]);
+  assert.deepEqual(plain.map(b => [b.o, b.h, b.l, b.c, b.v]), [[10, 11, 9, 10.5, 100], [10.5, 10.6, 10.1, 10.2, 80], [10.2, 10.9, 10.2, 10.8, 90]]);
+});

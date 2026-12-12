@@ -213,15 +213,17 @@
       if (!all.length) return;
       var daily = !!(r.days || r.ytd), candles = state.type === "candles";
       var close = all.map(function (b) { return b.close; }), series = [], panes = [], lines = [];
-      if (state.show.volume) {
-        /* Candles colour volume by the day's direction, like the candles
-           themselves. The line view keeps it neutral: colour there would be a
-           second, unlabelled encoding under a single gold line. */
-        var gs = alpha(css("--gain"), 0.4), ls = alpha(css("--loss"), 0.4), ns = alpha(css("--text3"), 0.32);
-        series.push({ id: "vol", kind: "hist", v: all.map(function (b) { return b.volume; }),
-          colors: function (i) { return !candles ? ns : all[i].close >= (i ? all[i - 1].close : all[i].open) ? gs : ls; } });
-      }
       var I = IL.ind, phone = root.clientWidth < 560, PH = phone ? 78 : 92;
+      if (state.show.volume) {
+        /* Volume has its own band under the price, from zero, with no price
+           gridlines through it. Candles colour each bar like the candle above
+           it. The line view keeps it neutral: colour there would be a second,
+           unlabelled encoding under a single gold line. */
+        var gs = alpha(css("--gain"), 0.4), ls = alpha(css("--loss"), 0.4), ns = alpha(css("--text3"), 0.32);
+        panes.push({ id: "vol", height: phone ? 56 : 68, ticks: [], fmt: vol });
+        series.push({ id: "vol", pane: "vol", kind: "hist", v: all.map(function (b) { return b.volume; }),
+          colors: function (i) { return !candles ? ns : all[i].close >= all[i].open ? gs : ls; } });
+      }
       if (daily && I) {
         if (state.show.bb) {
           var bb = I.bollinger(all, 20, 2);
