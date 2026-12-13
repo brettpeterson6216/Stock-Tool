@@ -210,9 +210,21 @@ test("intraday running totals become per-interval bars inside the ET session", (
     row("21:00", 127.4, 127.4, 127.4, 127.4, null, null),            // 4 PM print: folded in
   ]);
   assert.equal(bars.length, 3);
-  assert.deepEqual(bars.map(b => [b.o, b.c]), [[125.97, 125.52], [125.52, 124.495], [124.495, 127.4]]);
+  // The session opens at the last pre-market price (125.88), not the day's `open`.
+  assert.deepEqual(bars.map(b => [b.o, b.c]), [[125.88, 125.52], [125.52, 124.495], [124.495, 127.4]]);
   assert.deepEqual(bars.map(b => b.v), [5000, 45836, 8456]);
-  assert.deepEqual(bars.map(b => [b.h, b.l]), [[125.97, 125], [125.52, 124.285], [127.4, 124.495]]);
+  assert.deepEqual(bars.map(b => [b.h, b.l]), [[125.88, 125], [125.52, 124.285], [127.4, 124.495]]);
+  // A feed that switches to per-interval rows mid-day (NVDA, 2026-11-20): the
+  // running-total part is converted, the rest passes through.
+  const mixed = T.normalizeIntraday([
+    row("14:30", 141.15, 144.18, 140.25, 145.98, 142.38, 8001),
+    row("14:45", 141.15, 144.18, 138.85, 145.98, 139.385, 135838),
+    row("15:00", 141.15, 144.18, 138.85, 145.98, 142.205, 1290381),
+    row("15:15", 135.625, 136.17, 135.62, 136.035, null, 11988),
+  ]);
+  assert.deepEqual(mixed.map(b => [b.o, b.h, b.l, b.c, b.v]), [
+    [141.15, 144.18, 140.25, 142.38, 8001], [142.38, 142.38, 138.85, 139.385, 127837],
+    [139.385, 142.205, 139.385, 142.205, 1154543], [135.625, 136.17, 135.62, 136.035, 11988]]);
   // Per-interval rows (no running totals) pass through untouched.
   const plain = T.normalizeIntraday([
     { date: "2026-12-11T14:30:00+0000", open: 10, high: 11, low: 9, close: 10.5, volume: 100 },
@@ -221,3 +233,31 @@ test("intraday running totals become per-interval bars inside the ET session", (
   ]);
   assert.deepEqual(plain.map(b => [b.o, b.h, b.l, b.c, b.v]), [[10, 11, 9, 10.5, 100], [10.5, 10.6, 10.1, 10.2, 80], [10.2, 10.9, 10.2, 10.8, 90]]);
 });
+
+test("5D is exactly the last five ET sessions; a month at 15m is every session fetched", () => withKey(async () => {
+  T._reset();
+  T._setClock(() => at("2026-12-12T18:00:00Z"));   // Saturday
+  const sessions = ["2026-12-03", "2026-12-04", "2026-12-07", "2026-12-08", "2026-12-09", "2026-12-10", "2026-12-11"];
+  global.fetch = async url => {
+    const u = new URL(String(url));
+    let data = [];
+    if (u.pathname.endsWith("/intraday")) {
+      for (const d of sessions) for (const hm of ["14:30", "15:00", "20:45"]) data.push({ date: `${d}T${hm}:00+0000`, open: 1, high: 1, low: 1, close: 1, volume: 1 });
+      data.reverse();
+    } else {
+      for (let t = Date.parse("2024-09-01T12:00:00Z"); t <= Date.parse("2026-12-11T12:00:00Z"); t += 86400000) {
+        const day = new Date(t); if ([0, 6].includes(day.getUTCDay())) continue;
+        data.push({ date: day.toISOString().slice(0, 10) + "T00:00:00+0000", open: 2, high: 2, low: 2, close: 2, volume: 1 });
+      }
+    }
+    return { ok: true, status: 200, json: async () => ({ data, pagination: { total: data.length } }) };
+  };
+  const days = async (range, interval) => {
+    const r = (await prices.getChart("NVDA", { range, interval })).chart.result[0];
+    return [...new Set(r.timestamp.map(ts => new Date(ts * 1000).toISOString().slice(0, 10)))];
+  };
+  assert.deepEqual(await days("1d"), ["2026-12-11"]);
+  assert.deepEqual(await days("5d"), sessions.slice(-5), "no stray bar from a sixth session");
+  assert.deepEqual(await days("1mo", "15m"), sessions);
+  assert.equal((await days("1mo", "1d")).length > 15, true, "other 1mo requests stay daily");
+}));

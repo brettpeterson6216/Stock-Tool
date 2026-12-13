@@ -30,6 +30,9 @@
   "use strict";
   var IL = window.IL = window.IL || {};
   var ET = "America/New_York", MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  /* Widest candle body and volume bar, in CSS pixels: a few bars over a wide
+     plot stay candles with room between them rather than blocks. */
+  var MAX_BODY = 9, MAX_HIST = 5;
   var AXIS_H = 26, FONT = '"IBM Plex Sans", Inter, system-ui, sans-serif';
 
   function css(n) { return getComputedStyle(document.documentElement).getPropertyValue(n).trim(); }
@@ -405,7 +408,7 @@
     /* Candles and volume bars are laid out in whole device pixels, so they
        stay sharp on every screen. */
     function drawCandles(s, id, i0, i1, xs, barW) {
-      var q = 1 / dpr, bw = barW * dpr, body = bw >= 3 ? Math.max(1, Math.floor(bw * 0.7)) : 1, wick = Math.max(1, Math.round(dpr * 0.75));
+      var q = 1 / dpr, bw = barW * dpr, body = bw >= 3 ? Math.max(1, Math.min(Math.floor(bw * 0.7), Math.round(MAX_BODY * dpr))) : 1, wick = Math.max(1, Math.round(dpr * 0.75));
       if (body % 2 !== wick % 2) body = Math.max(wick, body - 1);
       for (var i = i0; i <= i1; i++) {
         var o = s.o[i], c = s.v[i]; if (!fin(o) || !fin(c)) continue;
@@ -420,7 +423,7 @@
       var max = 0, i, band = r.h * (s.band || 0.16), c = s.color ? col(s.color) : null, q = 1 / dpr, bw = barW * dpr, own = r.id !== "main";
       for (i = i0; i <= i1; i++) if (s.v[i] > max) max = s.v[i];
       if (!max) return;
-      var w = Math.max(1, Math.floor(bw) - (bw >= 4 ? Math.max(1, Math.round(dpr)) : 0)), base = Math.round((r.y + r.h) * dpr);
+      var w = Math.max(1, Math.min(Math.floor(bw * 0.5), Math.round(MAX_HIST * dpr))), base = Math.round((r.y + r.h) * dpr);
       for (i = i0; i <= i1; i++) {
         var v = s.v[i]; if (!(v > 0)) continue;
         var ht = Math.max(1, own ? base - Math.round(Y(r.id, v) * dpr) : Math.round(v / max * band * dpr));
@@ -432,7 +435,8 @@
       var y = H - AXIS_H, gap = plotW < 420 ? 56 : 74, P = D.cal.p, Wt = D.cal.w, i, k, pick = SETS[0];
       var perBar = plotW / (V.to - V.from);
       for (k = SETS.length - 1; k >= 0; k--) {
-        var n = 0; for (i = i0; i <= i1; i++) if (SETS[k](P[i], Wt[i])) n++;
+        // Only labels that can be drawn count: one at the plot's edge is skipped below.
+        var n = 0; for (i = i0; i <= i1; i++) if (xs[i] >= 20 && xs[i] <= plotW - 20 && SETS[k](P[i], Wt[i])) n++;
         if (!n || (i1 - i0 + 1) * perBar / n >= gap) { pick = SETS[k]; break; }
       }
       var taken = new Uint8Array(Math.ceil(plotW) + 2), picks = [];

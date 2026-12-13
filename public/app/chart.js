@@ -15,10 +15,14 @@
 (function () {
   "use strict";
   var IL = window.IL;
+  /* One 15-minute series (the price plan's finest, about 34 sessions) feeds
+     1D, 5D and 1M, so each can be panned back through the month; 1M reads it
+     as hourly bars. */
+  var INTRA = "1mo&interval=15m";
   var RANGES = [
-    { key: "1D", fetch: "1d", intraday: true },
-    { key: "5D", fetch: "5d", intraday: true },
-    { key: "1M", fetch: "2y", days: 31 },
+    { key: "1D", fetch: INTRA, intraday: true, sessions: 1 },
+    { key: "5D", fetch: INTRA, intraday: true, sessions: 5 },
+    { key: "1M", fetch: INTRA, intraday: true, hourly: true, days: 31 },
     { key: "6M", fetch: "2y", days: 183 },
     { key: "YTD", fetch: "2y", ytd: true },
     { key: "1Y", fetch: "2y", days: 364 },
@@ -100,6 +104,40 @@
   function aligned(points, bars) {
     var out = new Array(bars.length).fill(NaN), at = bars.length - points.length;
     for (var i = 0; i < points.length; i++) out[at + i] = points[i].value;
+    return out;
+  }
+  var dayFmt = null;
+  function etDay(t) {
+    if (!dayFmt) dayFmt = new Intl.DateTimeFormat("en-CA", { timeZone: ET, year: "numeric", month: "2-digit", day: "2-digit" });
+    return dayFmt.format(new Date(t * 1000));
+  }
+  /* 15-minute bars → hourly. US exchanges sit a whole number of hours off
+     UTC, so a UTC hour is an Eastern hour. */
+  function hourly(bars) {
+    var out = [], key = null;
+    bars.forEach(function (b) {
+      var k = Math.floor(b.time / 3600), l = out[out.length - 1];
+      if (l && k === key) { l.high = Math.max(l.high, b.high); l.low = Math.min(l.low, b.low); l.close = b.close; l.volume += b.volume; }
+      else { key = k; out.push({ time: b.time, open: b.open, high: b.high, low: b.low, close: b.close, volume: b.volume }); }
+    });
+    return out;
+  }
+  /* The daily indicators on intraday bars: each is computed on the daily
+     series D, and every bar reads the value of its own day (the latest day on
+     or before it, so today's bars carry yesterday's until today's close). */
+  function onDays(bars, D) {
+    var ix = [], k = -1, days = D.map(function (b) { return etDay(b.time); });
+    bars.forEach(function (b) { var d = etDay(b.time); while (k + 1 < D.length && days[k + 1] <= d) k++; ix.push(k); });
+    function spread(x) {
+      if (Array.isArray(x)) return ix.map(function (j) { return j < 0 ? NaN : x[j]; });
+      if (x && typeof x === "object") { var o = {}; Object.keys(x).forEach(function (n) { o[n] = spread(x[n]); }); return o; }
+      return x;
+    }
+    var out = {};
+    Object.keys(IL.ind).forEach(function (n) {
+      var f = IL.ind[n];
+      out[n] = typeof f !== "function" ? f : function () { var a = [].slice.call(arguments); a[0] = D; return spread(f.apply(null, a)); };
+    });
     return out;
   }
   function vol(v) { var a = Math.abs(v), s = v < 0 ? "−" : ""; return s + (a >= 1e9 ? (a / 1e9).toFixed(2) + "B" : a >= 1e6 ? (a / 1e6).toFixed(1) + "M" : a >= 1e3 ? (a / 1e3).toFixed(0) + "K" : String(Math.round(a))); }
@@ -193,11 +231,40 @@
       });
     }
 
+    /* "Past month" is measured from the daily close on or before a month
+       ago, like every other "past month" on the site, even on hourly bars. */
+    function monthAnchor() {
+      var D = store["2y"] && store["2y"].bars;
+      if (!D || !D.length) return null;
+      var b = D[IL.windowStart(D, 31)];
+      return { day: etDay(b.time), close: b.close };
+    }
+    /* The bars a range draws: 1M reads the shared 15-minute series as hours. */
+    function barsFor(r) {
+      var s = store[r.fetch];
+      if (!s || !r.hourly) return s;
+      return s.hourly || (s.hourly = { bars: hourly(s.bars), meta: s.meta, provenance: s.provenance });
+    }
+
     function spec() { return RANGES.filter(function (r) { return r.key === state.range; })[0] || RANGES[5]; }
 
     /* The first bar of the range: anchored on the close on or before the
        start, like every "past year" figure on the site. */
     function startOf(all, r) {
+      var i;
+      if (r.sessions) {                          // the last n Eastern-Time sessions
+        for (var n = 0, prev = null, i = all.length - 1; i >= 0; i--) {
+          var d = etDay(all[i].time);
+          if (d !== prev && ++n > r.sessions) return i + 1;
+          prev = d;
+        }
+        return 0;
+      }
+      if (r.hourly) {                            // the sessions after the month's anchor close
+        var a = monthAnchor();
+        if (a) { for (i = 0; i < all.length; i++) if (etDay(all[i].time) > a.day) return i; }
+        return IL.windowStart(all, r.days);
+      }
       if (!all.length || !(r.days || r.ytd)) return 0;
       if (!r.ytd) return IL.windowStart(all, r.days);
       var start = Date.UTC(new Date(all[all.length - 1].time * 1000).getUTCFullYear(), 0, 1) / 1000;
@@ -214,12 +281,16 @@
       var daily = !!(r.days || r.ytd), candles = state.type === "candles";
       var close = all.map(function (b) { return b.close; }), series = [], panes = [], lines = [];
       var I = IL.ind, phone = root.clientWidth < 560, PH = phone ? 78 : 92;
+      if (r.hourly && I) {
+        var D = store["2y"] && store["2y"].bars;
+        if (D && D.length) I = onDays(all, D); else daily = false;
+      }
       if (state.show.volume) {
         /* Volume has its own band under the price, from zero, with no price
            gridlines through it. Candles colour each bar like the candle above
            it. The line view keeps it neutral: colour there would be a second,
            unlabelled encoding under a single gold line. */
-        var gs = alpha(css("--gain"), 0.4), ls = alpha(css("--loss"), 0.4), ns = alpha(css("--text3"), 0.32);
+        var gs = alpha(css("--gain"), 0.26), ls = alpha(css("--loss"), 0.26), ns = alpha(css("--text3"), 0.22);
         panes.push({ id: "vol", height: phone ? 56 : 68, ticks: [], fmt: vol });
         series.push({ id: "vol", pane: "vol", kind: "hist", v: all.map(function (b) { return b.volume; }),
           colors: function (i) { return !candles ? ns : all[i].close >= all[i].open ? gs : ls; } });
@@ -227,14 +298,14 @@
       if (daily && I) {
         if (state.show.bb) {
           var bb = I.bollinger(all, 20, 2);
-          series.push({ id: "bb", kind: "band", v: bb.upper, lo: bb.lower, color: "--text3", wash: 0.08 });
-          series.push({ id: "bbu", kind: "line", v: bb.upper, color: "--text3", width: 1 }, { id: "bbl", kind: "line", v: bb.lower, color: "--text3", width: 1 });
+          series.push({ id: "bb", kind: "band", auto: false, v: bb.upper, lo: bb.lower, color: "--text3", wash: 0.08 });
+          series.push({ id: "bbu", kind: "line", auto: false, v: bb.upper, color: "--text3", width: 1 }, { id: "bbl", kind: "line", auto: false, v: bb.lower, color: "--text3", width: 1 });
         }
-        if (state.show.ma200) series.push({ id: "ma200", kind: "line", v: I.sma(all, 200), color: "--blue", width: 1.5 });
-        if (state.show.ma50) series.push({ id: "ma50", kind: "line", v: I.sma(all, 50), color: "--text2", width: 1.5 });
-        if (state.show.ma20) series.push({ id: "ma20", kind: "line", v: I.sma(all, 20), color: "--chart-s3", width: 1.5 });
-        if (state.show.ema21) series.push({ id: "ema21", kind: "line", v: I.ema(all, 21), color: "--chart-s4", width: 1.5, dash: [5, 4] });
-        if (state.show.ema9) series.push({ id: "ema9", kind: "line", v: I.ema(all, 9), color: "--chart-s4", width: 1.5 });
+        if (state.show.ma200) series.push({ id: "ma200", kind: "line", auto: false, v: I.sma(all, 200), color: "--blue", width: 1.5 });
+        if (state.show.ma50) series.push({ id: "ma50", kind: "line", auto: false, v: I.sma(all, 50), color: "--text2", width: 1.5 });
+        if (state.show.ma20) series.push({ id: "ma20", kind: "line", auto: false, v: I.sma(all, 20), color: "--chart-s3", width: 1.5 });
+        if (state.show.ema21) series.push({ id: "ema21", kind: "line", auto: false, v: I.ema(all, 21), color: "--chart-s4", width: 1.5, dash: [5, 4] });
+        if (state.show.ema9) series.push({ id: "ema9", kind: "line", auto: false, v: I.ema(all, 9), color: "--chart-s4", width: 1.5 });
       }
       if (candles) {
         series.push({ id: "px", kind: "candles", v: close, tag: true, fmt: IL.fmt.price,
@@ -244,7 +315,7 @@
            data). Up or down shows in the header, not the fill. */
         series.push({ id: "px", kind: "area", v: close, color: css("--chart-brand") ? "--chart-brand" : "--gold", width: 2, wash: 0.09, tag: true, marker: true, fmt: IL.fmt.price });
       }
-      var paneOn = !r.intraday && I, pct0 = function (v) { return v.toFixed(0); };
+      var paneOn = (!r.intraday || (r.hourly && daily)) && I, pct0 = function (v) { return v.toFixed(0); };
       if (paneOn && state.show.rsi) {
         var rs = I.rsi(all, 14);
         panes.push({ id: "rsi", height: PH, min: 0, max: 100, ticks: [30, 70], fmt: pct0, label: function (i) { return "RSI 14  " + n0(rs[i]); } });
@@ -304,11 +375,11 @@
       var note = root.querySelector("#pc-note"), pv = current && current.provenance;
       if (!note) return;
       var unit = state.type === "candles" ? "bars" : "closes";
-      var what = r.intraday ? "Intraday " + (state.type === "candles" ? "bars" : "prices") + ", times in Eastern Time."
+      var what = r.intraday ? (r.hourly ? "Hourly " : "15-minute ") + (state.type === "candles" ? "bars" : "prices") + ", times in Eastern Time."
         : (r.monthly ? "Monthly " : r.weekly ? "Weekly " : "Daily ") + unit + ".";
       var touch = window.matchMedia && window.matchMedia("(hover: none)").matches;
       note.textContent = "Prices: " + ((pv && pv.source) || "market data") + ". " + what + " Delayed at least 15 minutes during market hours. " +
-        (touch ? "Drag to move, pinch to zoom, double-tap to reset." : "Drag to move, scroll or pinch to zoom, double-click to reset.");
+        (touch ? "Drag to move, pinch to zoom, double-tap to reset." : "Drag to move; click the chart, then scroll to zoom (or pinch); double-click to reset.");
     }
 
     function legend() {
@@ -352,6 +423,7 @@
       if (view.atHome) {
         name = r.key === "Max" ? "All time" : r.key === "YTD" ? "Year to date" : "Past " + ({ "1D": "day", "5D": "5 days", "1M": "month", "6M": "6 months", "1Y": "year", "5Y": "5 years" }[r.key]);
         if (r.key === "1D" && current.meta && current.meta.chartPreviousClose) base = Number(current.meta.chartPreviousClose);
+        if (r.hourly) { var a = monthAnchor(); if (a) base = a.close; }
       } else name = fmtTime(first.time, r.intraday) + " to " + fmtTime(last.time, r.intraday);
       var d = last.close - base;
       el.innerHTML = '<span class="faint">' + h(name) + '</span><span class="num ' + F.cls(d) + '">' + F.schg(d) + " (" + F.spct(d / base * 100, 2) + ")</span>";
@@ -360,7 +432,11 @@
     function load() {
       var r = spec();
       var key = r.fetch;
-      if (store[key]) { current = store[key]; build(); draw(); return Promise.resolve(); }
+      /* 1M's averages are daily: make sure the daily series is there too. */
+      if (r.hourly && !store["2y"]) IL.api("/api/quote/" + encodeURIComponent(ticker) + "?range=2y").then(function (res) {
+        if (res.ok && !store["2y"]) { store["2y"] = seriesFrom(res.data); if (spec().hourly && current) draw(true); }
+      });
+      if (store[key]) { current = barsFor(r); build(); draw(); return Promise.resolve(); }
       return IL.api("/api/quote/" + encodeURIComponent(ticker) + "?range=" + key).then(function (res) {
         if (!res.ok) {
           if (opts.onError) opts.onError(res);
@@ -373,7 +449,7 @@
         store[key] = seriesFrom(res.data);
         store[key].provenance = res.data.impliedLens || null;
         if (spec().fetch !== key) return;               // another range was picked while this one loaded
-        current = store[key];
+        current = barsFor(spec());
         if (!chart) build();
         if (!chart) { canvas.innerHTML = '<div class="empty">The chart did not load. Refresh to try again.</div>'; return; }
         draw();
@@ -388,7 +464,7 @@
         root.querySelectorAll("[data-range]").forEach(function (x) { x.setAttribute("aria-pressed", String(x === b)); });
         /* Ranges that share bars glide from one window to the next. */
         var r = spec();
-        if (chart && drawn && drawn === store[r.fetch] && was.fetch === r.fetch) { chart.show(startOf(drawn.bars, r), { animate: true }); header(); return; }
+        if (chart && drawn && drawn === barsFor(r)) { chart.show(startOf(drawn.bars, r), { animate: true }); header(); return; }
         load();
         return;
       }
