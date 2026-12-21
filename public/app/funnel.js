@@ -62,6 +62,19 @@
       rows.map(function (r) { return "<tr>" + r.map(function (c, i) { return i ? '<td class="num">' + c + "</td>" : '<td style="text-align:left;font-family:var(--sans)">' + c + "</td>"; }).join("") + "</tr>"; }).join("") + "</tbody></table></div>";
   }
 
+  /* New accounts in the period, and how far each got. */
+  var STEP_NAMES = ["", "Experience", "Company", "Grades", "Exercise", "Valuation", "Watchlist", "What's next"];
+  function activation(a) {
+    var s = a.signups;
+    return '<section class="card"><h2 class="card-t">Activation: accounts created in this period</h2><div class="fn-steps">' +
+        step("Sign-ups", s) + step("Started the walkthrough", a.started, s, "sign-ups") + step("Finished it", a.completed, s, "sign-ups") +
+        step("Looked at a company", a.analysed, s, "sign-ups") + step("Followed a company", a.watchlist, s, "sign-ups") +
+        step("Started a trial", a.trials, s, "sign-ups") + step("Paying", a.paying, s, "sign-ups") +
+      "</div>" +
+      (a.steps && a.steps.length ? bars(a.steps.map(function (x) { return { k: (STEP_NAMES[x.step] || "Step " + x.step), v: x.n }; })) : "") +
+      '<p class="note">' + int(a.skipped) + " skipped the walkthrough. “Looked at a company” means they opened at least one research page. The bars show how many people reached each step of the walkthrough.</p></section>";
+  }
+
   function render(d) {
     var f = d.funnel, now = d.now, o = d.offer;
     var daily = (d.daily || []).slice(-21);
@@ -75,6 +88,8 @@
         step("Visitors", f.visitors) + step("Sign-ups", f.signups, f.visitors, "visitors") + step("Trials started", f.trials, f.signups, "sign-ups") + step("Became paying", f.becamePaying, f.trials, "trials") +
       "</div>" + bars([{ k: "Visitors", v: f.visitors }, { k: "Sign-ups", v: f.signups }, { k: "Trials", v: f.trials }, { k: "Paying", v: f.becamePaying }]) +
       '<p class="note">A visitor is one browser in one day. “Became paying” counts trials that turned into a paid subscription in this period.' + (f.foundingTrials ? " " + int(f.foundingTrials) + " of the trials were founding members." : "") + "</p></section>" +
+
+      (d.activation ? activation(d.activation) : "") +
 
       '<div class="grid-2">' +
         '<section class="card"><h2 class="card-t">Right now</h2>' +

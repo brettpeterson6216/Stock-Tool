@@ -59,6 +59,46 @@ const SIGNUP_SOURCE = `
 const rows = r => (r && r.rows ? r.rows.map(x => ({ ...x })) : []);
 const n = v => Number(v || 0);
 
+/* Activation: of the accounts created in the period, how many took the
+   walkthrough, looked at a company, followed one, started a trial and paid.
+   A cohort, so every rate reads "of the people who signed up". */
+async function activationFor(since) {
+  const cohort = `SELECT DISTINCT user_id FROM analytics_events
+                  WHERE event = 'signup_completed' AND user_id IS NOT NULL AND created_at >= datetime('now', ?)`;
+  const did = events => `(SELECT COUNT(DISTINCT e.user_id) FROM analytics_events e
+                          WHERE e.user_id IN (${cohort}) AND e.event IN (${events}))`;
+  const [counts, steps] = await Promise.all([
+    db.execute({
+      sql: `SELECT
+              (SELECT COUNT(*) FROM (${cohort})) AS signups,
+              ${did("'onboarding_started', 'onboarding_restarted'")} AS started,
+              ${did("'onboarding_completed'")} AS completed,
+              ${did("'onboarding_skipped'")} AS skipped,
+              (SELECT COUNT(*) FROM (${cohort}) c WHERE EXISTS
+                 (SELECT 1 FROM analysis_usage a WHERE a.subject_id = 'u:' || c.user_id)) AS analysed,
+              (SELECT COUNT(*) FROM (${cohort}) c WHERE EXISTS
+                 (SELECT 1 FROM watchlist_items w WHERE w.user_id = c.user_id)) AS watchlist,
+              ${did("'checkout_completed'")} AS trials,
+              (SELECT COUNT(DISTINCT e.user_id) FROM analytics_events e
+                 WHERE e.user_id IN (${cohort}) AND e.event = 'subscription_updated'
+                   AND json_extract(e.properties, '$.status') = 'active') AS paying`,
+      args: [since, since, since, since, since, since, since, since],
+    }),
+    db.execute({
+      sql: `SELECT json_extract(properties, '$.step') AS step, COUNT(DISTINCT user_id) AS n
+            FROM analytics_events WHERE event = 'onboarding_step' AND created_at >= datetime('now', ?)
+            GROUP BY step ORDER BY step`,
+      args: [since],
+    }),
+  ]);
+  const c = rows(counts)[0] || {};
+  return {
+    signups: n(c.signups), started: n(c.started), completed: n(c.completed), skipped: n(c.skipped),
+    analysed: n(c.analysed), watchlist: n(c.watchlist), trials: n(c.trials), paying: n(c.paying),
+    steps: rows(steps).filter(r => r.step != null).map(r => ({ step: n(r.step), n: n(r.n) })),
+  };
+}
+
 router.get("/admin/funnel", async (req, res) => {
   if (!isAdmin(req)) return res.status(403).json({ error: "Admin only.", login: true });
   const days = [7, 30, 90, 365].includes(Number(req.query.days)) ? Number(req.query.days) : 30;
@@ -114,6 +154,7 @@ router.get("/admin/funnel", async (req, res) => {
     const sources = [...table.values()].sort((a, b) => b.paying - a.paying || b.trials - a.trials || b.signups - a.signups || b.visitors - a.visitors);
 
     const v = rows(visits)[0] || {};
+    const activation = await activationFor(since).catch(e => { console.error("[admin] activation query failed:", e.message); return null; });
     const planCounts = Object.fromEntries(rows(plans).map(r => [r.plan || "free", n(r.n)]));
     res.set("Cache-Control", "no-store");
     res.json({
@@ -130,6 +171,7 @@ router.get("/admin/funnel", async (req, res) => {
       },
       offer: offer ? { open: offer.open, remaining: offer.remaining, seats: offer.seats, price: offer.price, endsLabel: offer.endsLabel } : null,
       sources, daily: rows(daily), landings: rows(landings), campaigns: rows(campaigns),
+      activation,
       trackingSince: "2026-12-05",
     });
   } catch (e) {

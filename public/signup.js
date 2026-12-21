@@ -132,7 +132,10 @@
       if (!response.ok) throw new Error(data.error || "Signup failed.");
 
       showAlert("Account created. Redirecting…", "success");
-      window.setTimeout(() => window.location.assign(nextPath), 500);
+      /* A new account with nowhere particular to go gets the short walkthrough;
+         anyone who came from a page, a stock or a checkout goes back there. */
+      const landing = nextPath === "/" ? "/welcome" : nextPath;
+      window.setTimeout(() => window.location.assign(landing), 500);
     } catch (error) {
       showAlert(error.message || "Signup failed.");
       window.setTimeout(() => {

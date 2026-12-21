@@ -159,6 +159,13 @@ app.get("/favicon.ico", (_req, res) => {
   res.sendFile(path.join(__dirname, "public", "favicon.ico"));
 });
 
+/* IndexNow ownership check: the engines fetch /<key>.txt and expect the key. */
+const indexNow = require("./lib/indexnow");
+app.get(`/${indexNow.KEY}.txt`, (_req, res) => {
+  res.type("text/plain").setHeader("Cache-Control", "public, max-age=86400");
+  res.send(indexNow.KEY);
+});
+
 app.get("/sitemap.xml", (_req, res) => {
   res.type("application/xml");
   res.setHeader("Cache-Control", "public, max-age=3600");
@@ -275,6 +282,7 @@ app.use("/api",         alertsRouter);       // /api/alerts
 app.use("/api",         analysisRouter);     // /api/analysis/:ticker
 app.use("/api",         searchRouter);       // /api/search
 app.use("/api",         logoRouter);         // /api/logo/:ticker
+app.use("/api",         require("./routes/onboarding")); // /api/onboarding/*
 
 // ============================================================
 //  Static HTML pages
@@ -382,6 +390,13 @@ app.post("/unsubscribe/weekly", weeklyUnsubscribe);
 
 app.get("/screener", (_req, res) => sendPage(res, path.join(__dirname, "public", "app", "screener.html")));
 app.get("/watchlist", (_req, res) => sendPage(res, path.join(__dirname, "public", "app", "watchlist.html")));
+/* The new-member walkthrough. Members only: anyone else is sent to sign up
+   and comes straight back here. */
+app.get("/welcome", (req, res) => {
+  if (!req.session || !req.session.userId) return res.redirect(302, "/signup?next=%2Fwelcome&source=welcome");
+  res.setHeader("Cache-Control", "no-store");
+  return sendPage(res, path.join(__dirname, "public", "app", "welcome.html"));
+});
 /* Saved work has its own place: valuations, comparisons and notes you kept.
    The watchlist is the companies you follow. Same script, two pages. */
 app.get("/saved", (_req, res) => sendPage(res, path.join(__dirname, "public", "app", "saved.html")));
@@ -836,6 +851,11 @@ if (require.main === module) {
     // once per member per week.
     setTimeout(() => weeklyDigest.runWeeklyDigest(), 3 * 60 * 1000);
     setInterval(() => weeklyDigest.runWeeklyDigest(), 60 * 60 * 1000);
+    // IndexNow: new and changed public pages, a few minutes after boot and daily.
+    if (indexNow.enabled(cfg.APP_URL)) {
+      setTimeout(() => indexNow.run({ db, baseUrl: cfg.APP_URL }), 4 * 60 * 1000);
+      setInterval(() => indexNow.run({ db, baseUrl: cfg.APP_URL }), 24 * 60 * 60 * 1000).unref?.();
+    }
     setTimeout(runReviewDigests, 90 * 1000);               // shortly after boot
     setInterval(runReviewDigests, 6 * 60 * 60 * 1000);     // then every 6 hours
   }).catch(err => { console.error("DB init failed:", err); process.exit(1); });

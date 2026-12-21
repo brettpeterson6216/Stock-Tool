@@ -1576,3 +1576,76 @@ test("founding offer: public terms, closed without payments, short link keeps th
   assert.equal(r.status, 302);
   assert.equal(r.headers.get("location"), "/pricing?ref=x&c=pinned#founding");
 });
+
+test("the walkthrough is members-only, saves progress, and the funnel counts it", async () => {
+  const guest = await req("/welcome");
+  assert.equal(guest.status, 302);
+  assert.match(guest.headers.get("location"), /^\/signup\?next=%2Fwelcome/);
+
+  const { cookie, csrfToken } = await makeSession("tour_user", "tour1@test.com");
+  const page = await req("/welcome", { headers: { cookie } });
+  assert.equal(page.status, 200);
+  assert.match(await page.text(), /\/app\/welcome\.js/);
+
+  assert.equal((await req("/api/onboarding/state", { headers: { cookie } })).status, 200);
+  const bad = await req("/api/onboarding/event", { method: "POST", headers: { cookie, "X-CSRF-Token": csrfToken }, body: { event: "hacked" } });
+  assert.equal(bad.status, 400);
+  const noCsrf = await req("/api/onboarding/event", { method: "POST", headers: { cookie }, body: { event: "started" } });
+  assert.equal(noCsrf.status, 403);
+
+  for (const body of [{ event: "started", step: 1 }, { event: "step", step: 2, level: "new" }, { event: "step", step: 3, level: "new", ticker: "AAPL" }]) {
+    const r = await req("/api/onboarding/event", { method: "POST", headers: { cookie, "X-CSRF-Token": csrfToken }, body });
+    assert.equal(r.status, 200);
+  }
+  let st = (await (await req("/api/onboarding/state", { headers: { cookie } })).json()).state;
+  assert.equal(st.status, "in_progress");
+  assert.equal(st.level, "new");
+  assert.equal(st.ticker, "AAPL");
+  assert.equal(st.step, 3);
+
+  await req("/api/onboarding/event", { method: "POST", headers: { cookie, "X-CSRF-Token": csrfToken }, body: { event: "completed", step: 7 } });
+  st = (await (await req("/api/onboarding/state", { headers: { cookie } })).json()).state;
+  assert.equal(st.status, "completed");
+  assert.ok(st.completedAt);
+
+  await new Promise(r => setTimeout(r, 50));
+  const f = await (await req("/api/admin/funnel?days=7", { headers: { "X-Admin-Secret": process.env.ADMIN_SECRET } })).json();
+  assert.ok(f.activation, "activation section present");
+  assert.ok(f.activation.started >= 1 && f.activation.completed >= 1, JSON.stringify(f.activation));
+  assert.ok(f.activation.steps.some(s => s.step === 3));
+});
+
+test("the walkthrough's company data is members-only and needs a graded company", async () => {
+  assert.equal((await req("/api/onboarding/company/AAPL")).status, 401);
+  const { cookie } = await makeSession("tour_user2", "tour2@test.com");
+  assert.equal((await req("/api/onboarding/company/not$valid", { headers: { cookie } })).status, 400);
+  require("../lib/peer-universe").put("ZZZQ", { name: "Test Co", industry: "Software", metric: { revenueGrowthTTMYoy: 10, netProfitMarginTTM: 20, grossMarginTTM: 50, peTTM: 25 } });
+  const ungraded = await req("/api/onboarding/company/ZZZQ", { headers: { cookie } });
+  assert.equal(ungraded.status, 404);
+});
+
+test("IndexNow: key file served; only new or filing-changed pages are submitted", async () => {
+  const indexNow = require("../lib/indexnow");
+  const key = await req(`/${indexNow.KEY}.txt`);
+  assert.equal(key.status, 200);
+  assert.equal((await key.text()).trim(), indexNow.KEY);
+
+  const base = { factors: [{ key: "growth", grade: "A" }, { key: "profitability", grade: "B" }, { key: "health", grade: "A" }, { key: "momentum", grade: "C" }, { key: "value", grade: "D" }],
+    raw: { revenueGrowth: 12.34, netMargin: 20.1, pe: 30, marketCap: 1000, ps: 5 } };
+  const fp = indexNow.stockFingerprint(base);
+  const priceMoved = { ...base, raw: { ...base.raw, pe: 31.5, marketCap: 1050 }, factors: base.factors.map(f => f.key === "momentum" ? { ...f, grade: "A" } : f) };
+  assert.equal(indexNow.stockFingerprint(priceMoved), fp, "price-only changes must not resubmit");
+  const newResults = { ...base, raw: { ...base.raw, revenueGrowth: 15 } };
+  assert.notEqual(indexNow.stockFingerprint(newResults), fp);
+  assert.equal(indexNow.stockFingerprint(null), null);
+
+  const stored = new Map([["https://x/a", "1"], ["https://x/b", "2"]]);
+  const out = indexNow.changed([{ url: "https://x/a", fingerprint: "1" }, { url: "https://x/b", fingerprint: "3" }, { url: "https://x/c", fingerprint: "4" }, { url: "https://x/d", fingerprint: null }], stored);
+  assert.deepEqual(out.map(e => e.url), ["https://x/b", "https://x/c"]);
+
+  assert.ok(indexNow.fileFor("/start-investing"));
+  assert.ok(indexNow.fileFor("/blog/pe-ratio-explained"));
+  assert.ok(indexNow.fileFor("/learn/what-is-a-stock"));
+  assert.equal(indexNow.fileFor("/../server"), null);
+  assert.equal(indexNow.enabled("https://impliedlens.com"), false, "never outside production");
+});

@@ -12,6 +12,7 @@ Disallow: /api/
 # noindex, and is an internal dashboard; the rest are per-user views that
 # would be either useless or private in a search result.
 Disallow: /admin
+Disallow: /welcome
 Disallow: /admin-analytics
 Disallow: /admin-analytics.html
 Disallow: /?account=

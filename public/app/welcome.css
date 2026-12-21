@@ -1,0 +1,74 @@
+/* The /welcome walkthrough. Built only from lens.css tokens. */
+.wl{max-width:760px;margin:0 auto;display:flex;flex-direction:column;gap:var(--s4)}
+.wl-top{display:flex;align-items:center;justify-content:space-between;gap:var(--s3);flex-wrap:wrap}
+.wl-count{font:600 12.5px var(--sans);color:var(--text3);letter-spacing:.02em}
+.wl-bar{height:4px;border-radius:999px;background:var(--line);overflow:hidden}
+.wl-bar i{display:block;height:100%;background:var(--gold);border-radius:inherit;transition:width .25s ease}
+.wl-card{padding:26px 28px;gap:var(--s4)}
+.wl-card h1{font:700 26px/1.25 var(--sans);letter-spacing:-.015em;margin:0}
+.wl-card .lede{font-size:15.5px;line-height:1.65;color:var(--text2);margin:0}
+.wl-nav{display:flex;align-items:center;gap:var(--s2);flex-wrap:wrap;margin-top:var(--s2)}
+.wl-nav .spacer{flex:1}
+
+/* Step 1: three choices */
+.wl-opts{display:grid;gap:var(--s2)}
+.wl-opt{display:grid;grid-template-columns:22px 1fr;gap:12px;align-items:start;text-align:left;padding:14px 16px;border:1px solid var(--line2);border-radius:var(--r-md);background:var(--surface);color:var(--text);cursor:pointer;font:inherit}
+.wl-opt:hover{background:var(--raised)}
+.wl-opt[aria-pressed="true"]{border-color:var(--gold);background:var(--gold-soft)}
+.wl-opt b{display:block;font:650 15px/1.35 var(--sans)}
+.wl-opt span.sub{display:block;margin-top:2px;font-size:13.5px;line-height:1.5;color:var(--text2)}
+.wl-radio{width:18px;height:18px;margin-top:2px;border-radius:50%;border:1.5px solid var(--line3)}
+.wl-opt[aria-pressed="true"] .wl-radio{border:5px solid var(--gold)}
+
+/* Step 2: companies */
+.wl-chips{display:flex;flex-wrap:wrap;gap:var(--s2)}
+.wl-chip{display:inline-flex;align-items:center;gap:8px;height:38px;padding:0 14px 0 6px;border:1px solid var(--line2);border-radius:999px;background:var(--surface);color:var(--text);font:600 13.5px var(--sans);cursor:pointer}
+.wl-chip:hover{background:var(--raised)}
+.wl-chip[aria-pressed="true"]{border-color:var(--gold);background:var(--gold-soft)}
+.wl-picked{display:flex;align-items:center;gap:12px;padding:12px 14px;border:1px solid var(--line);border-radius:var(--r-md);background:var(--raised)}
+.wl-picked b{font:650 15px var(--sans)}
+.wl-card .il-search{flex:0 0 auto;max-width:440px}
+.wl-err{color:var(--loss);font-size:13.5px;margin:0}
+
+/* Step 3: grades */
+.wl-score{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.wl-score .big{font:600 44px/1 var(--num);letter-spacing:-.02em}
+.wl-score .of{font:500 15px var(--sans);color:var(--text3)}
+.wl-grades{display:grid;gap:2px}
+.wl-g{display:grid;grid-template-columns:34px 1fr;gap:12px;align-items:start;padding:10px 4px;border-top:1px solid var(--line)}
+.wl-g:first-child{border-top:0}
+.wl-g b{display:block;font:650 14.5px var(--sans)}
+.wl-g span{display:block;font-size:13.5px;line-height:1.5;color:var(--text2);margin-top:2px}
+
+/* Step 4: the question */
+.wl-q{font:600 16px/1.5 var(--sans);margin:0}
+.wl-answers{display:grid;gap:var(--s2)}
+.wl-ans{text-align:left;padding:12px 14px;border:1px solid var(--line2);border-radius:var(--r-md);background:var(--surface);color:var(--text);font:500 15px var(--num);cursor:pointer}
+.wl-ans:hover:not(:disabled){background:var(--raised)}
+.wl-ans:disabled{cursor:default}
+.wl-ans.right{border-color:var(--gain);background:var(--gain-soft)}
+.wl-ans.wrong{border-color:var(--line3);opacity:.7}
+.wl-why{padding:12px 14px;border-radius:var(--r-md);background:var(--raised);font-size:14px;line-height:1.6;color:var(--text2)}
+.wl-why b{color:var(--text)}
+
+/* Step 5: valuation */
+.wl-controls{display:grid;gap:var(--s3)}
+.wl-control{display:flex;align-items:center;justify-content:space-between;gap:var(--s3);flex-wrap:wrap}
+.wl-control > span{font:600 13.5px var(--sans);color:var(--text2)}
+.wl-result{padding:16px 18px;border:1px solid var(--line);border-radius:var(--r-md);background:var(--raised)}
+.wl-result .big{font:600 34px/1.1 var(--num);letter-spacing:-.015em}
+.wl-result p{margin:6px 0 0;font-size:14px;line-height:1.6;color:var(--text2)}
+.wl-formula{font:500 13px var(--num);color:var(--text3)}
+
+/* Step 7: what's next */
+.wl-list{margin:0;padding-left:20px;display:grid;gap:6px;font-size:14.5px;line-height:1.55;color:var(--text2)}
+.wl-two{display:grid;grid-template-columns:1fr 1fr;gap:var(--s3)}
+.wl-two > div{padding:14px 16px;border:1px solid var(--line);border-radius:var(--r-md)}
+.wl-two h2{font:650 15px var(--sans);margin:0 0 8px}
+
+@media (max-width:640px){
+  .wl-card{padding:20px 18px}
+  .wl-card h1{font-size:22px}
+  .wl-two{grid-template-columns:1fr}
+  .wl-score .big{font-size:38px}
+}

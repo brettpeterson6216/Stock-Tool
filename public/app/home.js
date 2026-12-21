@@ -33,7 +33,7 @@
   function render(user) {
     var main = document.getElementById("main"), name = displayName(user);
     main.innerHTML =
-      '<div class="dh hero-band card prime" id="dh"><div class="stack" style="gap:10px"><h1 class="display">' + h(greet()) + (name ? ', <em>' + h(name) + '.</em>' : ".") + '</h1><p class="muted" id="dh-sum">Here is what changed on your stocks.</p></div>' +
+      '<div class="dh hero-band card prime" id="dh"><div class="stack" style="gap:10px"><h1 class="display">' + h(greet()) + (name ? ', <em>' + h(name) + '.</em>' : ".") + '</h1><p class="muted" id="dh-sum">Here is what changed on your stocks.</p><p id="dh-tour" style="margin:0;font-size:13.5px"></p></div>' +
         '</div>' +
       '<nav class="grid-3 rl-tools d-tools" aria-label="Tools">' +
         tile("/projection", "globe", "62% 40%", "Projection Lab", "What a price already assumes, and bear, base and bull cases from real filings.") +
@@ -234,9 +234,22 @@
 
   function boot() {
     IL.shell("home");
+  /* The /welcome walkthrough: offered until it is finished or skipped, and
+     always one click away after that. */
+  function tour() {
+    IL.api("/api/onboarding/state", { fresh: true }).then(function (r) {
+      var el = document.getElementById("dh-tour"); if (!el || !r.ok) return;
+      var st = r.data && r.data.state;
+      if (!st) el.innerHTML = '<a class="link" href="/welcome">New here? Take the three-minute walkthrough on a company you know →</a>';
+      else if (st.status === "in_progress") el.innerHTML = '<a class="link" href="/welcome">Finish the walkthrough →</a>';
+      else el.innerHTML = '<a class="faint" href="/welcome?restart=1">Take the walkthrough again</a>';
+    });
+  }
+
     IL.me().then(function (u) {
       if (!u) { location.replace("/login?next=%2F"); return; }
       render(u);
+      tour();
     });
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot); else boot();
