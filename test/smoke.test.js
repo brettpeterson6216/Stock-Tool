@@ -170,10 +170,18 @@ test("Sitemap exposes the expanded curated ticker acquisition set", async () => 
   const stockUrls = xml.match(/<loc>[^<]+\/stock\//g) || [];
   assert.ok(stockUrls.length >= 100, "sitemap should include at least 100 curated ticker pages");
   assert.match(xml, /\/stock\/AAPL<\/loc>/);
-  assert.match(xml, /\/stock\/XLU<\/loc>/);
+  assert.match(xml, /\/stock\/TSM<\/loc>/);
+  assert.doesNotMatch(xml, /\/stock\/XLU<\/loc>/, "ETFs have no company filings to show; they are not offered for indexing");
+  assert.doesNotMatch(xml, /\/research\//, "one URL per company: the written /stock page");
 });
 
 test("Ticker landing pages explain free allowances and protect uncurated pages from indexing", async () => {
+  /* A published company is indexed once it is graded: its page then carries
+     the LensScore and reported figures (lib/company-summary.js). */
+  const ungraded = await (await req("/stock/MSFT")).text();
+  assert.match(ungraded, /<meta name="robots" content="noindex,follow">/, "a published company with nothing graded yet stays out until it has substance");
+  require("../lib/peer-universe").put("AAPL", { name: "Apple Inc.", sector: "Tech", industry: "Electronic Computers", sic: 3571, price: 250,
+    metric: { revenueGrowthTTMYoy: 6.4, netProfitMarginTTM: 24.3, grossMarginTTM: 46.2, operatingMarginTTM: 31.5, roeTTM: 150, peTTM: 33.1, psTTM: 8.9, marketCapitalization: 3.7e6 } });
   const curated = await req("/stock/AAPL");
   assert.equal(curated.status, 200);
   const curatedHtml = await curated.text();
@@ -186,17 +194,21 @@ test("Ticker landing pages explain free allowances and protect uncurated pages f
   assert.doesNotMatch(curatedHtml.replace(/<script type="application\/(ld\+)?json"[\s\S]*?<\/script>/g, ""), /<script>(?!<\/script>)/, "an inline script would be blocked by the CSP");
   assert.match(require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "public", "stock-landing.js"), "utf8"), /landing_page_view/);
   assert.match(curatedHtml, /Questions to answer before investing in AAPL/);
+  assert.match(curatedHtml, /Reported in the company's SEC filings/);
+  assert.match(curatedHtml, /Set by the share price/);
+  assert.match(curatedHtml, /revenue grew 6\.4% on the twelve before, and it kept 24\.3% of it as net profit/);
+  assert.doesNotMatch(curatedHtml, /Analyst targets|analyst targets/, "the site shows no analyst targets");
   assert.match(curatedHtml, /<meta property="og:image"\s+content="[^"]+\/social-card\.png\?v=[^"]+">/);
   assert.match(curatedHtml, /<meta name="twitter:card"\s+content="summary_large_image">/);
   assert.match(curatedHtml, /<meta name="twitter:image"\s+content="[^"]+\/social-card\.png\?v=[^"]+">/);
 
-  /* A REAL security that we simply do not publish a curated page for. INTC is
+  /* A REAL security that we simply do not publish a curated page for. ZM is
      in the ticker index and not in the acquisition set, which is the case this
      assertion is about: it renders, and it is kept out of the index.
 
      This used to use "NOTREAL", which is not a security at all. That passed
      only because every symbol rendered a page -- the behaviour fixed below. */
-  const uncurated = await req("/stock/INTC");
+  const uncurated = await req("/stock/ZM");
   assert.equal(uncurated.status, 200);
   assert.match(await uncurated.text(), /<meta name="robots" content="noindex,follow">/);
 });
@@ -1450,12 +1462,14 @@ test("a shared /research/TICKER link names the stock without running any script 
     assert.equal(res.status, 200);
     const html = await res.text();
     assert.match(html, new RegExp(`<title>${t}[^<]*ImpliedLens</title>`));
-    assert.match(html, new RegExp(`<link rel="canonical" href="[^"]*/research/${t}">`));
+    // One indexed URL per company: the app names the written page as canonical.
+    assert.match(html, new RegExp(`<link rel="canonical" href="[^"]*/stock/${t}">`));
     assert.match(html, new RegExp(`<meta property="og:title" content="${t}`));
     assert.match(html, /<meta name="twitter:card" content="summary_large_image">/);
   }
-  const map = await (await req("/sitemap.xml")).text();
-  assert.match(map, /\/research\/NVDA<\/loc>/);
+  const other = await (await req("/research/ZM")).text();
+  assert.match(other, /<meta name="robots" content="noindex,follow">/, "unpublished tickers' app pages stay out of the index");
+  assert.match(other, /<link rel="canonical" href="[^"]*\/research\/ZM">/);
 });
 
 test("logos stay off, and say so, until a Logo.dev key is set", async () => {

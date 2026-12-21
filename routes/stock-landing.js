@@ -167,7 +167,26 @@ async function fetchQuickQuote(ticker) {
   }
 }
 
-function renderPage(ticker, q, facts) {
+/* The LensScore and key figures, reported and market-based kept apart
+   (lib/company-summary.js). */
+function summaryHtml(sm, name, ticker) {
+  const table = rows => `<table class="tf-table"><tbody>${rows.map(r => `<tr><th scope="row">${esc(r.label)}</th><td class="tf-val">${esc(r.value)}</td></tr>`).join("")}</tbody></table>`;
+  return `
+  <div class="ticker-facts" id="summary">
+    <h2>${esc(name && name !== ticker ? name : ticker)} at a glance</h2>
+    ${sm.sentences.map(line => `<p class="tf-line">${esc(line)}</p>`).join("\n    ")}
+    ${sm.factors.length ? `
+    <h3>LensScore grades${sm.groupName ? ` against ${esc(sm.groupName)} peers` : ""}</h3>
+    <table class="tf-table"><tbody>${sm.factors.map(f => `<tr><th scope="row">${esc(f.title)}</th><td class="tf-val">${esc(f.grade)}</td><td>${f.percentile != null ? `Beats ${f.percentile}% of peers` : ""}</td></tr>`).join("")}</tbody></table>` : ""}
+    <h3>Reported in the company's SEC filings</h3>
+    ${table(sm.reported)}
+    ${sm.market.length ? `<h3>Set by the share price</h3>
+    ${table(sm.market)}` : ""}
+    <p class="tf-note">Reported figures come from the company's own filings with the SEC (annual and quarterly reports; Form 20-F and 6-K for foreign companies, converted to US dollars). Market figures use the latest closing price.${sm.asOf ? ` Updated ${esc(sm.asOf)}.` : ""} The LensScore compares the company with its industry peers on these figures; it describes the business and is not a forecast or a recommendation. <a href="/methodology">How the LensScore works</a>.</p>
+  </div>`;
+}
+
+function renderPage(ticker, q, facts, summary = null) {
   /* `q.name` comes from the quote provider. When the providers are down the
      page fell back to the bare symbol, so the title, the heading and the
      description all degraded to "AAPL Stock Analysis" at exactly the moment
@@ -181,7 +200,10 @@ function renderPage(ticker, q, facts) {
   const mktCap    = q ? fmtBig(q.marketCap) : "—";
   const industry  = q ? esc(q.industry) : "";
   const exchange  = q ? esc(q.exchange) : "";
-  const indexable = ACQUISITION_TICKER_SET.has(ticker);
+  /* Indexed only when the page has something real to say: a company we
+     publish (ETFs are not on the list) that is graded, so its LensScore and
+     reported figures are on the page. */
+  const indexable = ACQUISITION_TICKER_SET.has(ticker) && !!summary;
   const questions = researchQuestions(name, ticker, q?.industry, facts);
   const related   = relatedTickers(ticker);
   const quoteTiming = q?.asOf
@@ -218,11 +240,16 @@ function renderPage(ticker, q, facts) {
     return bits.length ? bits.slice(0, 3).join(", ") : null;
   })();
 
-  const metaDesc = factHeadline && q
+  /* What the summary says, in one line: the grade and two reported figures. */
+  const summaryHeadline = summary ? [
+    summary.score != null ? `LensScore ${summary.score.toFixed(1)}/10 against ${summary.groupName || "its sector"} peers` : null,
+    ...summary.reported.filter(r => ["revenueGrowthTTMYoy", "netProfitMarginTTM"].includes(r.key)).map(r => r.key === "revenueGrowthTTMYoy" ? `revenue ${r.value} over 12 months` : `${r.value} net margin`),
+  ].filter(Boolean).join(", ") : null;
+  const metaDesc = summaryHeadline
+    ? `${named ? `${name} (${ticker})` : ticker}: ${summaryHeadline}. Financials from SEC filings, what the price implies, and a plain-English report card on ImpliedLens.`
+    : factHeadline && q
     ? `${name} (${ticker}) at ${price} (${chgPct} today): ${factHeadline}. Source-attributed financials, valuation models and earnings history on ImpliedLens.`
-    : q
-    ? `${name} (${ticker}) is trading at ${price} (${chgPct} today). Run a full DCF valuation, financial statement analysis, analyst targets, and more — free on ImpliedLens.`
-    : `Analyze ${named ? `${name} (${ticker})` : ticker} with ImpliedLens — DCF valuation, financials, analyst targets, earnings history, and institutional data.`;
+    : `Research ${named ? `${name} (${ticker})` : ticker} on ImpliedLens: financials from SEC filings, what the price implies, and bear, base and bull cases you can change.`;
 
   const canonicalUrl = `${APP_URL}/stock/${ticker}`;
   const analyzeUrl   = `/?ticker=${ticker}&source=stock_landing`;
@@ -489,6 +516,8 @@ function renderPage(ticker, q, facts) {
     </div>
   </div>
 
+  ${summary ? summaryHtml(summary, name, ticker) : ""}
+
   ${facts ? `
   <div class="ticker-facts">
     <h2>${esc(name)} by the reported numbers</h2>
@@ -537,12 +566,12 @@ function renderPage(ticker, q, facts) {
     <span class="il-sec-kicker-plain">Everything in one place</span>
     <h2>What you get with <em>ImpliedLens.</em></h2>
     <div class="feat-grid">
-      <div class="feat"><div class="feat-icon"><i class="ti ti-report-money" aria-hidden="true"></i></div><div class="feat-title">Financial statements</div><div class="feat-desc">Income, balance sheet, cash flow from SEC filings with 30+ calculated ratios.</div></div>
-      <div class="feat"><div class="feat-icon"><i class="ti ti-calculator" aria-hidden="true"></i></div><div class="feat-title">DCF valuation</div><div class="feat-desc">Customizable discounted cash flow model with live inputs.</div></div>
-      <div class="feat"><div class="feat-icon"><i class="ti ti-target" aria-hidden="true"></i></div><div class="feat-title">Analyst targets</div><div class="feat-desc">Price targets, recommendation breakdowns, earnings surprises.</div></div>
-      <div class="feat"><div class="feat-icon"><i class="ti ti-building-bank" aria-hidden="true"></i></div><div class="feat-title">Institutional context</div><div class="feat-desc">Ownership data and aggregated FINRA OTC activity.</div></div>
-      <div class="feat"><div class="feat-icon"><i class="ti ti-file-text" aria-hidden="true"></i></div><div class="feat-title">SEC filings</div><div class="feat-desc">Direct links to 10-K, 10-Q, 8-K, and proxy statements.</div></div>
-      <div class="feat"><div class="feat-icon"><i class="ti ti-chart-line" aria-hidden="true"></i></div><div class="feat-title">Projection models</div><div class="feat-desc">Bull/base/bear scenario modeling with editable assumptions.</div></div>
+      <div class="feat"><div class="feat-icon"><i class="ti ti-report-money" aria-hidden="true"></i></div><div class="feat-title">Financial statements</div><div class="feat-desc">Income, balance sheet and cash flow from the company's SEC filings, with the form each figure came from.</div></div>
+      <div class="feat"><div class="feat-icon"><i class="ti ti-list-check" aria-hidden="true"></i></div><div class="feat-title">LensScore report card</div><div class="feat-desc">Five grades (value, growth, profitability, financial health and momentum) against industry peers.</div></div>
+      <div class="feat"><div class="feat-icon"><i class="ti ti-chart-line" aria-hidden="true"></i></div><div class="feat-title">Projection Lab</div><div class="feat-desc">What growth today's price implies, and bear, base and bull cases with assumptions you can change.</div></div>
+      <div class="feat"><div class="feat-icon"><i class="ti ti-calculator" aria-hidden="true"></i></div><div class="feat-title">Cash-flow (DCF) model</div><div class="feat-desc">A discounted cash flow value with every input visible and editable.</div></div>
+      <div class="feat"><div class="feat-icon"><i class="ti ti-file-text" aria-hidden="true"></i></div><div class="feat-title">SEC filings</div><div class="feat-desc">Links to the 10-K, 10-Q, 8-K and proxy filings (20-F and 6-K for foreign companies).</div></div>
+      <div class="feat"><div class="feat-icon"><i class="ti ti-school" aria-hidden="true"></i></div><div class="feat-title">Free lessons</div><div class="feat-desc">The Academy explains every figure on this page, from revenue to valuation, in plain English.</div></div>
     </div>
   </div>
 
@@ -656,8 +685,10 @@ router.get("/stock/:ticker", async (req, res) => {
      on the SEC. Only for pages we actually publish — a crawler walking
      arbitrary symbols must not queue research for each one. */
   const facts = curated ? landingFacts(raw, (q && q.name) || nameFor(raw) || null) : null;
+  /* The grade and key figures every graded company carries (no fetching). */
+  const summary = await require("../lib/company-summary").forTicker(raw).catch(() => null);
 
-  const html = renderPage(raw, q, facts);
+  const html = renderPage(raw, q, facts, summary);
   res.setHeader("Content-Type", "text/html; charset=utf-8");
   // Cache for 5 minutes on CDN, 60s stale-while-revalidate
   res.setHeader("Cache-Control", "public, max-age=300, stale-while-revalidate=60");
