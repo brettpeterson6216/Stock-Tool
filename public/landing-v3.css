@@ -428,6 +428,7 @@ html:has(body.il-auth-page), body.il-auth-page { height: auto !important; }
   display: grid !important; grid-template-columns: 24px 1fr auto !important; gap: 14px !important; align-items: start !important;
   padding: 13px 12px !important; border-radius: 12px !important; text-decoration: none !important; color: inherit !important;
 }
+.lxl-list.lxl-list-plain a { grid-template-columns: 1fr auto !important; }
 .lxl-list a:hover { background: var(--rp-inset) !important; text-decoration: none !important; }
 .lxl-check { width: 22px !important; height: 22px !important; margin-top: 1px !important; border-radius: 50% !important; border: 1.5px solid var(--rp-line-strong) !important; display: grid !important; place-items: center !important; }
 .lxl-list a.is-done .lxl-check { background: var(--rp-green) !important; border-color: var(--rp-green) !important; }
@@ -518,3 +519,21 @@ body.il-tool-active #view-tool .app-sidebar { height: 100% !important; }
 /* Yearly-billing link under the trial button (pricing). */
 .lxp-annual { display: block !important; margin: 10px 0 0 !important; text-align: center !important; font: 500 13px/1.4 var(--rp-sans) !important; color: var(--rp-gold) !important; text-decoration: underline !important; text-underline-offset: 3px !important; }
 .lxp-plan [data-checkout][aria-busy="true"] { opacity: .75 !important; pointer-events: none !important; }
+/* Comparison pages (/vs/*): a plain, readable table that scrolls inside its
+   own box on a phone rather than widening the page. */
+.lxl-vs-wrap { overflow-x: auto !important; margin: 0 0 8px !important; border: 1px solid var(--rp-line) !important; border-radius: 14px !important; }
+.lxl-vs { width: 100% !important; min-width: 560px !important; border-collapse: collapse !important; font: 400 14.5px/1.55 var(--rp-sans) !important; }
+.lxl-vs th, .lxl-vs td { padding: 12px 14px !important; text-align: left !important; vertical-align: top !important; border-top: 1px solid var(--rp-line) !important; color: var(--rp-copy) !important; }
+.lxl-vs thead th { border-top: 0 !important; font-weight: 700 !important; color: var(--rp-ink) !important; background: var(--rp-inset) !important; }
+.lxl-vs tbody th { font-weight: 650 !important; color: var(--rp-ink) !important; width: 18% !important; }
+@media (max-width: 640px) {
+  .lxl-vs { min-width: 0 !important; }
+  .lxl-vs thead { display: none !important; }
+  .lxl-vs, .lxl-vs tbody, .lxl-vs tr, .lxl-vs th, .lxl-vs td { display: block !important; width: auto !important; }
+  .lxl-vs tr { border-top: 1px solid var(--rp-line) !important; padding: 6px 0 !important; }
+  .lxl-vs tr:first-child { border-top: 0 !important; }
+  .lxl-vs tbody th { width: auto !important; padding-top: 10px !important; }
+  .lxl-vs tbody td { border-top: 0 !important; border-bottom: 0 !important; }
+  .lxl-vs th, .lxl-vs td { border-top: 0 !important; padding: 6px 14px !important; }
+  .lxl-vs td::before { content: attr(data-label) !important; display: block !important; font: 650 12.5px/1.4 var(--rp-sans) !important; color: var(--rp-muted) !important; }
+}

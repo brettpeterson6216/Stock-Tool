@@ -232,7 +232,7 @@ const START_STEPS = [
     title: "Read the business",
     lessons: ["income-statement", "balance-sheet", "cash-flow", "quality-ratios", "financials"],
     body: [
-      "Three statements tell you almost everything: the income statement (what it sold and kept), the balance sheet (what it owns and owes) and the cash-flow statement (the cash that actually came in). Public companies file them with the SEC every quarter.",
+      "Three statements tell you almost everything: the income statement (what it sold and kept), the balance sheet (what it owns and owes) and the cash-flow statement (the cash that actually came in). US public companies file them with the SEC in their annual report (Form 10-K) and interim reports.",
       "A few ratios separate strong businesses from average ones: how fast revenue grows, how much of it becomes profit, how much it earns on the money invested in it, and how much debt it carries.",
     ],
     tool: ["/research/AAPL/financials", "Open Apple's financial statements"],
