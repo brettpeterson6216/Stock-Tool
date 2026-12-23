@@ -1,4 +1,4 @@
-.tour-page{--bg:#0E0F11;--paper:#131518;--ink:#edeef0;--mut:#b1b6bf;--gold:#e5b65a;--gutter:max(5.3vw,(100vw - 1510px)/2);--nav:0px;--top:calc(61px + env(safe-area-inset-top,0px));--tabbar:0px;background:var(--bg);color:var(--ink);color-scheme:dark}
+.tour-page{--bg:#0E0F11;--paper:#131518;--ink:#edeef0;--mut:#b1b6bf;--gold:#e5b65a;--gutter:max(5.3vw,(100vw - 1760px)/2);--nav:0px;--top:calc(61px + env(safe-area-inset-top,0px));--tabbar:0px;background:var(--bg);color:var(--ink);color-scheme:dark}
 @media (max-width:1023px){.tour-page{--tabbar:calc(62px + env(safe-area-inset-bottom,0px))}}
 .tour,.tour *{box-sizing:border-box}
 .tour{font:400 16px/1.55 Inter,Arial,sans-serif;-webkit-font-smoothing:antialiased;color:var(--ink);background:var(--bg)}
@@ -278,3 +278,25 @@ body:not(.tall) .hero:not([style]) p,body:not(.tall) .hero:not([style]) button{m
 .still .end{min-height:0}
 .actions{justify-content:center}
 .tour-done #stage .tabs{visibility:hidden}
+
+/* v5 craft pass: light and depth, larger type on big screens, a real first action. */
+#stage{background:radial-gradient(70vw 62vh at 70% 52%,#1d1e22 0%,rgba(14,15,17,0) 72%),radial-gradient(120vw 90vh at 50% 120%,#0a0b0c,rgba(10,11,12,0) 60%),var(--bg)}
+.tall #stage{background:radial-gradient(90vw 50vh at 50% 66%,#1d1e22 0%,rgba(14,15,17,0) 72%),var(--bg)}
+.tour h1{font-size:min(4.6vw,86px);font-weight:690;letter-spacing:-.058em}
+.tour h1 span{color:#b9bec5}
+#stage .hero{width:min(44vw,880px)}
+#stage .hero p{color:#c7cbd1;font-size:clamp(17px,1.36vw,24px);max-width:36ch}
+.tour h2{font-size:clamp(37px,3.9vw,74px)}
+#stage .detail h2{font-size:clamp(34px,3.7vw,70px)}
+#stage .copy.detail{width:min(33.2vw,620px)}
+#stage .copy p{color:#c2c6cc}
+.card{background:#16181c;box-shadow:0 30px 80px -20px #000c,0 0 0 1px #ffffff12}
+#back .card{background:#15171a;outline:1px solid #2e3238;box-shadow:0 20px 50px -20px #000a}
+.heroActions{display:flex;align-items:center;gap:12px;margin-top:34px;pointer-events:auto}
+.heroActions .button{min-height:50px;padding:0 24px;font-size:16px;border-radius:12px}
+.heroActions .button.ghost{border-color:#5a5e66}
+#stage .hero .cue{margin-top:26px}
+.tall .heroActions{justify-content:center;margin-top:18px}
+.tall .heroActions .button{min-height:42px;padding:0 16px;font-size:14px}
+.still .heroActions{justify-content:center}
+@media(max-height:749px){.tall .heroActions{margin-top:12px}.tall #stage .hero .cue{display:none}}

@@ -48,6 +48,7 @@ async function start(){
  details[1].querySelector('p').textContent='Set the growth, margin and multiple yourself and see '+company+"'s bear, base and bull cases side by side, in seconds. No spreadsheet needed."
  all('.copy p').forEach(el=>el.innerHTML=metric(el.innerHTML))
  const field=$('.end input'),message=$('#tour-message'),motion=matchMedia('(prefers-reduced-motion: reduce)')
+ all('[data-search]').forEach(b=>b.addEventListener('click',ev=>{ev.preventDefault();$('#end').scrollIntoView({behavior:motion.matches?'auto':'smooth'});setTimeout(()=>field.focus({preventScroll:true}),motion.matches?0:700)}))
  field.oninput=()=>{message.textContent='';field.removeAttribute('aria-invalid')}
  $('.end form').addEventListener('submit',ev=>{
  ev.preventDefault()
@@ -293,19 +294,22 @@ function layout(){
  const nav=0
  const ceil=tall?Math.max(...details.map(dimsOf))+Math.min(19,h*.023):nav+10
  const bottom=tabs.offsetTop-(tall?10:15)
- const maxW=tall?Math.min(w-28,mobile?520:770):Math.min(w*.529,930)
+ const maxW=tall?Math.min(w-28,mobile?520:770):Math.min(w*.529,1120)
  const S=Math.floor(Math.min(maxW,(bottom-ceil)*W/H))/W
  const cx=tall?w*.5:w-Math.max(w*.053,(w-1510)/2)-maxW/2
  const cy=(ceil+bottom)/2
  const heroEnd=dimsOf(hero)
- let R=tall?Math.min(w*.359,(h-heroEnd)*.323):Math.min(w*.15,h*.272)
- const gx=tall?w*.47:Math.min(.671*w,cx-.006*w),gy=tall?heroEnd+(h-heroEnd)*.426:h*.478
+ let R=tall?Math.min(w*.359,(h-heroEnd)*.323):Math.min(w*.118,h*.21)
+ let gx=tall?w*.47:Math.min(.671*w,cx-.006*w),gy=tall?heroEnd+(h-heroEnd)*.426:h*.478
  // On wide, short screens the glass could reach the headline: keep its rim
  // (about 1.16 R from the centre) clear of the hero text.
  if(!tall){
   const rg=document.createRange();rg.selectNodeContents(hero.querySelector('h1'))
   const textRight=Math.max(rg.getBoundingClientRect().right,hero.querySelector('p').getBoundingClientRect().right)
-  R=Math.max(w*.08,Math.min(R,(gx-textRight-Math.max(40,w*.025))/1.18))
+  const gap=Math.max(40,w*.025)
+  // Move the glass right first, as far as its handle allows; shrink it only if that is not enough.
+  gx=Math.max(gx,Math.min(Math.max(textRight+gap+1.18*R,textRight+gap*.7+W*S*.4),w-1.75*R))
+  R=Math.max(w*.07,Math.min(R,(gx-textRight-gap)/1.18))
  }
  const pitch=Math.round(W*S*1.055)/S
  const endR=Math.ceil(Math.hypot(W*S*.536,H*S*.62)*1.25)
@@ -330,7 +334,8 @@ function frame(t){
  if(!L)return
  const {w,h,W,H,S,R,cx,cy,gx,gy,tall,pitch,endR}=L
  let i=0;while(i<4&&t>=stops[i+1])i++
- const initial=t<stops[0],arrive=ease(t,.075,.325),f=t-stops[i]-hold
+ // The chart is under the glass from the first frame, so the hero shows the product.
+ const initial=t<stops[0],arrive=1,f=t-stops[i]-hold
  let pan=0,open=1
  if(initial)open=ease(t,.48,.76)
  else if(i<4&&f>0){
@@ -346,7 +351,7 @@ function frame(t){
  const x=mix(gx,cx,start)+Math.sin(pan*Math.PI)*travelR*.34
  const y=mix(gy,cy,start)
 
- const k=S*mix(1.11,1,open)+S*.035*Math.sin(open*Math.PI)
+ const k=S*mix(mix(1.5,1.3,start),1,open)+S*.035*Math.sin(open*Math.PI)
  const targets=[L.mobile?.315:.35,.392,.497,.464,.50]
  const firstFocus=(1-ease(t,.48,.71))*ease(t,.12,.335)
  const ax=W/2+position*pitch+firstFocus*W*(L.mobile?.35:.365)
@@ -359,12 +364,14 @@ function frame(t){
  }
  place(optic,left,top,aperture)
  place(tray,L.endR-ax*k/aperture,L.endR*.878-ay*k/aperture,k/S/aperture)
- const small=S*.52
+ // In the hero the page under the glass is shown larger, so it reads as a real page around the lens.
+ // It shrinks to the overview size only while hidden behind the open lens, so it never zooms out on screen.
+ const small=S*mix(L.tall?.6:.8,.52,ease(t,.8,1.2))
  place(back,x-ax*small,y-ay*small,small/S)
  place(glass,x-.377*r/.2721,y-.395*r/.2721,factor)
  alpha(refracted,ease(t,.335,.365)*(1-ease(t,.44,.48)))
- alpha(glass,1-ease(open,.71,1))
- alpha(tray,arrive);alpha(back,arrive*(1-ease(open,.04,.66)))
+ alpha(glass,1-ease(open,.42,.74))
+ alpha(tray,1);alpha(back,mix(.72,1,start)*(1-ease(open,.04,.66)))
  alpha(shade,start)
  // Keep a caption attached to both the close-up and the travelling lens.
  const intro=t<.165?1-.58*ease(t,.088,.165):0
@@ -378,7 +385,9 @@ function frame(t){
   const value=(j===i?transition<.5?1-.9*transition:0:j===i+1?transition>=.5?.1+.9*transition:0:0)*(t>=.165?.42+.58*ease(t,.165,.25):0)
   caption(details[j],value,(value-1)*(j===i&&t>.4?11:-11))
   alpha(near[j],(1-ease(Math.abs(position-j),.81,1.05))*(j===Math.round(position)?1:1-ease(open,0,.3)))
-  alpha(far[j],1-ease(Math.abs(position-j),1.37,1.81))
+  // Neighbouring panels stay quiet, so the travelling lens reads as one object over one page.
+  const dj=Math.abs(position-j)
+  alpha(far[j],(1-.7*ease(dj,.2,.85))*(1-ease(dj,1.37,1.81)))
   live(near[j],value>.5&&open>.8)
   alpha(buttons[j].firstElementChild,value)
   alpha(buttons[j].lastElementChild,value)
