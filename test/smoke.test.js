@@ -122,29 +122,54 @@ after(async () => {
 // ═══════════════════════════════════════════════════════════════
 //  1. CSRF protection
 // ═══════════════════════════════════════════════════════════════
-test("GET / serves the landing page, and nothing of the retired app", async () => {
+test("GET / serves the Focus the lens tour to visitors, and nothing of the retired app", async () => {
   const res = await req("/");
   assert.equal(res.status, 200);
   const html = await res.text();
   assert.match(html, /ImpliedLens/);
-  assert.match(html, /\d+ company analyses a day/, "the free plan states its templated daily limit");
-  assert.match(html, /aria-label="Home"/);
+  assert.match(html, />\d+<\/span> company analyses a day/, "the free plan states its templated daily limit");
+  assert.doesNotMatch(html, /\{\{[A-Z_]+\}\}/, "every product token is filled in");
   assert.match(html, /viewport-fit=cover/);
-  assert.match(html, /\/bundles\/(?:site-[a-f0-9]+|landing-lite)\.css\?v=[\w.-]+/);
-  assert.match(legacyCss, /input,select,textarea\{font-size:16px!important\}/);
-  assert.match(legacyCss, /\.nav-acct-wrap,\.nav-acct-btn\{min-width:0;max-width:100%\}/);
-  // The page's own styles arrive as one bundle; the site shell's small
-  // stylesheet comes first so its cascade layer is declared first.
-  assert.equal((html.match(/rel="stylesheet"/g) || []).length, 2);
-  assert.ok(html.indexOf('href="/app/shell.css') > -1 && html.indexOf('href="/app/shell.css') < html.indexOf('href="/bundles/'));
+  assert.match(html, /<link rel="canonical" href="https:\/\/impliedlens\.com\/">/);
   assert.match(html, /<il-top id="il-top"><template shadowrootmode="open">/);
   assert.match(html, /data-k="home" aria-current="page">Home<\/a>/);
+  assert.match(html, /src="\/app\/tour\.js\?v=/);
+  assert.match(html, /Understand stocks\.<span>Focus the lens\.<\/span>/);
+  assert.doesNotMatch(html, /price (?:already )?assum|betting on/i, "the tour leads on the product, not on what the price assumes");
   assert.match(res.headers.get("cache-control"), /no-cache/);
-  // The retired app: no markup, no scripts, no pitch for features that went with it.
   assert.doesNotMatch(html, /app-legacy\.js|id="view-tool"|id="il-home-member"|AI Portfolio Guide|home-member\.js/);
   assert.match(html, /<html lang="en" data-guest-page/, "only visitors get this page, so a stale signed-in hint is ignored");
+  // The previous landing page is kept, unlisted.
+  const classic = await req("/classic");
+  assert.equal(classic.status, 200);
+  assert.match(classic.headers.get("x-robots-tag") || "", /noindex/);
 });
 
+test("the tour's data: a dated snapshot that live sources replace part by part", async () => {
+  const res = await req("/api/tour");
+  assert.equal(res.status, 200);
+  const d = await res.json();
+  assert.equal(d.company.ticker, "AMZN");
+  assert.ok(d.bars.rows.length >= 63, "the chart draws the last 63 sessions");
+  assert.ok(d.bars.rows.every(r => r.length === 11 && r.slice(1).every(Number.isFinite)));
+  assert.equal(d.projection.cases.length, 3);
+  assert.equal(d.score.grades.length, 5);
+  assert.equal(d.lessons.length, 20);
+  assert.ok(d.lessons.every(l => l.url.startsWith("/learn/")));
+  assert.equal(d.financials.rows.length, 6);
+  assert.equal(d.plans.free.dailyAnalyses, 10);
+  assert.ok(Array.isArray(d.live));
+  const { projection, sma, rsi } = require("../routes/tour")._test;
+  // EPS grows with revenue and margin; price = EPS x exit P/E.
+  const p = projection(100, 20, 10, 10, "2026-12-22", {});
+  assert.equal(p.endYear, 2031);
+  assert.equal(p.cases[1].price2031, Math.round(5 * Math.pow(1.1, 5) * 20));
+  assert.ok(p.cases[0].price2031 < p.cases[1].price2031 && p.cases[1].price2031 < p.cases[2].price2031);
+  assert.equal(projection(100, -5, 10, 10, "2026-12-22", {}), null, "no projection from a negative P/E");
+  assert.deepEqual(sma([1, 2, 3, 4], 2), [null, 1.5, 2.5, 3.5]);
+  const up = rsi(Array.from({ length: 30 }, (_, i) => i));
+  assert.equal(up.at(-1), 100);
+});
 
 test("Public brand and acquisition pages are available", async () => {
   for (const [path, marker] of [["/research-process", "Research the business"], ["/compound-calculator", "Compound Interest Scenario Calculator"]]) {
@@ -487,7 +512,7 @@ test("canonical visual system is served and included on primary product surfaces
   assert.equal(asset.status, 200);
   assert.match(asset.headers.get("content-type"), /text\/css/);
   assert.match(await asset.text(), /Implied Lens — canonical visual layer/);
-  for (const pagePath of ["/", "/about", "/login", "/signup", "/reset-password", "/stock/AAPL"]) {
+  for (const pagePath of ["/classic", "/about", "/login", "/signup", "/reset-password", "/stock/AAPL"]) {
     const page = await req(pagePath);
     assert.equal(page.status, 200);
     const markup = await page.text();
@@ -532,10 +557,9 @@ test("homepage executable scripts are external and CSP blocks inline script bloc
   const executableInline = [...html.matchAll(/<script(?![^>]*type=["']application\/ld\+json["'])[^>]*>([\s\S]*?)<\/script>/gi)]
     .filter(match => !/\bsrc=/.test(match[0]) && match[1].trim());
   assert.equal(executableInline.length, 0);
-  assert.match(html, /src="\/app-navigation\.js/);
-  // A signed-out visitor on "/" gets the lite copy (lib/home-lite.js); the app
-  // itself is on every URL that asks for it.
-  assert.match(html, /src="\/home-lite\.js/);
+  // A signed-out visitor on "/" gets the tour (public/app/tour.*), on the site shell.
+  assert.match(html, /src="\/app\/shell\.js/);
+  assert.match(html, /src="\/app\/tour\.js/);
 
   const csp = res.headers.get("content-security-policy") || "";
   const scriptSource = csp.split(";").find(part => part.trim().startsWith("script-src ")) || "";

@@ -284,6 +284,7 @@ app.use("/api",         analysisRouter);     // /api/analysis/:ticker
 app.use("/api",         searchRouter);       // /api/search
 app.use("/api",         logoRouter);         // /api/logo/:ticker
 app.use("/api",         require("./routes/onboarding")); // /api/onboarding/*
+app.use("/api",         require("./routes/tour"));       // /api/tour (the home page tour)
 
 // ============================================================
 //  Static HTML pages
@@ -457,6 +458,12 @@ app.get("/", (req, res) => {
   /* Members get their dashboard; everyone else the landing page. */
   res.setHeader("Vary", "Cookie");
   if (req.session && req.session.userId) return sendPage(res, path.join(__dirname, "public", "app", "home.html"));
+  /* Visitors get the "Focus the lens" tour (public/app/tour.*, routes/tour.js).
+     The previous landing page stays at /classic for a while, unlisted. */
+  return sendPage(res, path.join(__dirname, "public", "app", "tour.html"));
+});
+app.get("/classic", (req, res) => {
+  res.setHeader("X-Robots-Tag", "noindex");
   if (liteHomeCache === undefined) liteHomeCache = liteHtml(readStamped(path.join(__dirname, "index.html")));
   res.setHeader("Cache-Control", "no-cache, must-revalidate");
   if (liteHomeCache) return res.type("html").send(liteHomeCache);
