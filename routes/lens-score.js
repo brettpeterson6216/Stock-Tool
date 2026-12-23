@@ -181,13 +181,24 @@ function compactPayload(payload) {
 // The homepage demo card shows the score, its parts, the reasons and a
 // one-year line. The full payload is ~770KB of JSON (5 years of bars,
 // regime and timing series); this is a few KB.
+/* Each measure behind a factor grade: the company's figure, the peer median,
+   where it ranks, which way is better, and how much it counts. */
+function explainMetrics(list) {
+  return (list || []).map(m => ({ key: m.key, label: m.label, fmt: m.fmt, value: m.value, peerMedian: m.peerMedian,
+    percentile: m.percentile, better: m.better, weight: m.weight ?? 1, peers: m.peers, why: m.why }));
+}
+
 function cardGrades(g) {
   if (g.status !== "graded") return { status: g.status, reason: g.reason || null };
   return {
     status: g.status, version: g.version, score: g.score, label: g.label, tone: g.tone, sectorName: g.sectorName,
     basis: g.basis, groupName: g.groupName, peerCount: g.peerCount, reporting: g.reporting || null,
     rank: g.rank, verdict: g.verdict, caps: g.caps,
-    factors: g.factors.map(f => ({ key: f.key, label: f.label, grade: f.grade, percentile: f.percentile, tone: f.tone })),
+    /* The working behind the score, for the "how is this worked out" panel. */
+    weights: g.weights, composite: g.composite, rankPercentile: g.rankPercentile, uncapped: g.uncapped, cap: g.cap,
+    universeCount: g.universeCount,
+    factors: g.factors.map(f => ({ key: f.key, label: f.label, grade: f.grade, percentile: f.percentile, tone: f.tone,
+      question: f.question, learn: f.learn, metrics: explainMetrics(f.metrics) })),
     strengths: g.strengths.slice(0, 3), watch: g.watch.slice(0, 3),
     peers: (g.peers || []).filter(p => !p.self).slice(0, 3).map(p => p.ticker),
     street: g.street ? { ratings: null, earnings: null, nextEarnings: g.street.nextEarnings || null } : null,
@@ -339,6 +350,37 @@ router.get("/lens-grades", async (req, res) => {
     res.json({ since, grades: out });
   } catch (error) {
     res.status(503).json({ error: "Grades are unavailable right now." });
+  }
+});
+
+/* How one company's LensScore is worked out, from the stored peer universe:
+   each factor's measures against the same peers the grade used, and the
+   steps from the five grades to the 0-10 score. Fetches nothing and does not
+   count against the daily analyses, so any grade on any page can explain
+   itself. The numbers are the ones the screener, watchlist and dashboard show. */
+router.get("/lens-explain/:ticker", async (req, res) => {
+  const t = normalizeTicker(req.params.ticker);
+  if (!t) return res.status(400).json({ error: "Invalid ticker." });
+  try {
+    const u = universeGrades.current();
+    const g = u.byTicker.get(t), row = peers.get(t);
+    if (!g || !row || !row.m || !row.s) return res.status(404).json({ error: "This company is not graded yet." });
+    const pool = peers.all().filter(r => r && r.m && r.s);
+    const grp = LensFactors.peerGroup(row.s, t, pool, row.g || null);
+    const detail = LensFactors.gradeAgainst(row.m, row.px, row.s, grp.rows);
+    res.setHeader("Cache-Control", "private, max-age=300");
+    res.json({ grades: {
+      status: "graded", ticker: t, name: row.n || t, score: g.score, label: g.label,
+      groupName: g.groupName, basis: g.basis, peerCount: grp.rows.length, universeCount: u.rows.length,
+      rank: { position: g.groupRank, of: g.groupCount, sectorName: g.groupName, basis: g.basis },
+      weights: LensFactors.WEIGHTS, composite: g.composite, rankPercentile: g.rankPercentile,
+      uncapped: g.uncapped, cap: g.cap, caps: g.caps || [],
+      factors: detail.factors.map(f => ({ key: f.key, label: f.label, grade: f.grade, percentile: f.percentile, tone: f.tone,
+        question: f.question, learn: f.learn, metrics: explainMetrics(f.metrics) })),
+    } });
+  } catch (error) {
+    console.error("[lens-explain]", error.message);
+    res.status(503).json({ error: "The grade details are unavailable right now." });
   }
 });
 

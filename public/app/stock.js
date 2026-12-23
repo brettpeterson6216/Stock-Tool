@@ -199,8 +199,8 @@
       box.innerHTML = '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Sector</th><th style="text-align:left">Top-rated</th><th>LensScore</th>' + keys.map(function (k) { return "<th>" + FACTOR_LABEL[k] + "</th>"; }).join("") + '<th style="text-align:left">Runners-up</th></tr></thead><tbody>' +
         rows.map(function (r) {
           var top = r.top[0];
-          return '<tr class="click" data-go="' + h(top.ticker) + '"><td>' + h(r.sectorName || r.sector) + ' <span class="faint num">(' + (r.count || "") + ')</span></td><td style="text-align:left;font-family:var(--sans)"><span class="cell-co">' + IL.mono(top.ticker, r.sectorName, "sm") + '<span><a href="/research/' + h(top.ticker) + '"><b>' + h(top.ticker) + '</b></a> <span class="muted">' + h(IL.cleanName(top.name || "")) + '</span></span></span></td><td><span class="pill score ' + IL.scoreTone(top.score) + '">' + F.num(top.score, 1) + "</span></td>" +
-            keys.map(function (k) { return "<td>" + IL.gchip(top.grades && top.grades[k]) + "</td>"; }).join("") +
+          return '<tr class="click" data-go="' + h(top.ticker) + '"><td>' + h(r.sectorName || r.sector) + ' <span class="faint num">(' + (r.count || "") + ')</span></td><td style="text-align:left;font-family:var(--sans)"><span class="cell-co">' + IL.mono(top.ticker, r.sectorName, "sm") + '<span><a href="/research/' + h(top.ticker) + '"><b>' + h(top.ticker) + '</b></a> <span class="muted">' + h(IL.cleanName(top.name || "")) + '</span></span></span></td><td>' + IL.scorePill(top.score, top.ticker) + "</td>" +
+            keys.map(function (k) { return "<td>" + IL.gchip(top.grades && top.grades[k], top.ticker, k) + "</td>"; }).join("") +
             '<td style="text-align:left;font-family:var(--sans)">' + r.top.slice(1, 3).map(function (x) { return '<a href="/research/' + h(x.ticker) + '">' + h(x.ticker) + ' <span class="num faint">' + F.num(x.score, 1) + "</span></a>"; }).join(" · ") + "</td></tr>";
         }).join("") + "</tbody></table></div>";
     });
@@ -1148,6 +1148,12 @@
     if (r.basis === "annual" && r.foreign) txt += ". Its quarterly results carry no machine-readable figures, so the full year is used";
     return '<p class="rc-src">' + h(txt) + ".</p>";
   }
+  /* The grades this page shows are the ones its "how is this worked out"
+     panel explains (IL.explain in core.js), so the two can never differ. */
+  function shareExplain() {
+    var g = S.lens && S.lens.grades;
+    if (g && g.status === "graded") IL.explainData[S.t] = Object.assign({ ticker: S.t, name: S.lens.company && S.lens.company.name }, g);
+  }
   function paintReportCard() {
     setTimeout(paintPeAnchor, 0);
     var box = IL.$("#ov-rc"); if (!box) return;
@@ -1169,12 +1175,15 @@
     box.innerHTML =
       '<div class="card-h"><h2 class="card-t">LensScore ' + IL.tip("A 0–10 grade of the business against its sector peers on five things, from SEC filings and price history. It describes the company today; it is not a price prediction.") + "</h2>" +
         (g.rank ? '<span class="card-sub">#' + g.rank.position + " of " + g.rank.of + " in " + h(g.rank.sectorName || g.sectorName || "its sector") + "</span>" : "") + "</div>" +
-      '<div class="rc-top">' + scoreRing(g.score, 104) +
-        '<div class="rc-lab"><span class="rc-label">' + h(g.label || "") + '</span><span class="muted">Graded against ' + h(g.groupName || g.sectorName || "sector") + " peers on five things.</span></div></div>" +
+      '<div class="rc-top"><button type="button" class="rc-ring lx-btn" data-explain="' + h(S.t) + '" data-ek="score" aria-label="LensScore ' + h(F.num(g.score, 1)) + ': how it is worked out">' + scoreRing(g.score, 104) + "</button>" +
+        '<div class="rc-lab"><span class="rc-label">' + h(g.label || "") + '</span><span class="muted">Graded against ' + h(g.groupName || g.sectorName || "sector") + ' peers on five things.</span><button type="button" class="link rc-how" data-explain="' + h(S.t) + '" data-ek="score">How is ' + h(F.num(g.score, 1)) + " worked out?</button></div></div>" +
       rcSource(g.reporting) +
-      '<div class="grades">' + f.map(function (x) {
-        return '<div class="grade"><span>' + h(FACTOR_LABEL[x.key] || x.label) + '</span><div class="bar"><i style="width:' + IL.gradeFill(x.grade) + "%;background:" + IL.gradeTone(x.grade) + '"></i></div><span class="g">' + IL.gchip(x.grade) + "</span></div>";
-      }).join("") + "</div>" +
+      '<div class="rc-grades" role="list">' + f.map(function (x) {
+        var pct = N(x.percentile);
+        return '<button type="button" role="listitem" class="rc-g lx-btn" data-explain="' + h(S.t) + '" data-ek="' + h(x.key) + '" aria-label="' + h((FACTOR_LABEL[x.key] || x.label) + " " + (x.grade || "") + (pct === null ? "" : ", beats " + Math.round(pct) + "% of peers") + ": how it is worked out") + '">' +
+          '<span class="rc-g-n">' + h(FACTOR_LABEL[x.key] || x.label) + '</span><span class="rc-g-l num">' + h(String(x.grade || "\u2014").replace("-", "\u2212")) + '</span>' +
+          '<span class="rc-g-b"><i style="width:' + (pct === null ? 0 : Math.max(2, Math.min(100, pct))) + '%"></i></span><span class="rc-g-p num">' + (pct === null ? "" : Math.round(pct) + "%") + "</span></button>";
+      }).join("") + '</div><p class="rc-g-key faint">The bar shows the share of peers each grade beats. Tap a grade to see its measures.</p>' +
       (g.verdict ? '<p class="rc-verdict">' + h(g.verdict) + "</p>" : "") +
       '<p class="rc-anchor" id="rc-pe" hidden></p>' +
       '<div class="rc-next"><span class="rc-next-h">What to check next</span>' + checks.slice(0, 3).map(function (c) {
@@ -1200,9 +1209,9 @@
     IL.$("#rep-sub").textContent = "Percentile = share of " + (g.groupName || g.sectorName || "sector") + " peers it beats";
     var rows = (g.factors || []).map(function (x) {
       var pct = N(x.percentile);
-      return '<div class="rep-f"><div class="rep-f-h"><span class="rep-f-n">' + h(FACTOR_LABEL[x.key] || x.label) + '</span>' + IL.gchip(x.grade) + "</div>" +
-        '<div class="rep-bar"><i style="width:' + (pct === null ? 0 : Math.max(2, Math.min(100, pct))) + "%;background:" + IL.gradeTone(x.grade) + '"></i></div>' +
-        '<div class="rep-f-s"><span>' + h(FACTOR_HELP[x.key] || "") + '</span><span class="num faint">' + (pct === null ? "" : "Beats " + Math.round(pct) + "%") + "</span></div></div>";
+      return '<button type="button" class="rep-f lx-btn" data-explain="' + h(S.t) + '" data-ek="' + h(x.key) + '"><div class="rep-f-h"><span class="rep-f-n">' + h(FACTOR_LABEL[x.key] || x.label) + '</span><span class="gchip" data-g="' + h(String(x.grade || "").charAt(0)) + '">' + h(String(x.grade || "\u2014").replace("-", "\u2212")) + "</span></div>" +
+        '<div class="rep-bar"><i style="width:' + (pct === null ? 0 : Math.max(2, Math.min(100, pct))) + '%;background:var(--gold)"></i></div>' +
+        '<div class="rep-f-s"><span>' + h(FACTOR_HELP[x.key] || "") + '</span><span class="num faint">' + (pct === null ? "" : "Beats " + Math.round(pct) + "%") + '</span></div><span class="rep-f-more">See the measures \u2192</span></button>';
     }).join("");
     function list(items, cls) {
       if (!items || !items.length) return '<p class="muted" style="font-size:13.5px">Nothing stands out.</p>';
@@ -1228,8 +1237,8 @@
         list.map(function (t) {
           var x = gg[t]; if (!x) return "";
           var me = t === S.t;
-          return '<tr class="' + (me ? "em" : "click") + '"' + (me ? "" : ' data-go="' + h(t) + '"') + '><td><span class="cell-co">' + IL.mono(t, x.sectorName, "sm") + (me ? "<b>" + h(t) + "</b>" : '<a href="/research/' + h(t) + '"><b>' + h(t) + "</b></a>") + "</span>" + (me ? ' <span class="tag gold">This stock</span>' : "") + '</td><td><span class="pill score ' + IL.scoreTone(x.score) + '">' + F.num(x.score, 1) + "</span></td>" +
-            keys.map(function (k) { var gr = x.grades && x.grades[k]; return "<td>" + IL.gchip(gr) + "</td>"; }).join("") + "</tr>";
+          return '<tr class="' + (me ? "em" : "click") + '"' + (me ? "" : ' data-go="' + h(t) + '"') + '><td><span class="cell-co">' + IL.mono(t, x.sectorName, "sm") + (me ? "<b>" + h(t) + "</b>" : '<a href="/research/' + h(t) + '"><b>' + h(t) + "</b></a>") + "</span>" + (me ? ' <span class="tag gold">This stock</span>' : "") + '</td><td>' + IL.scorePill(x.score, t) + "</td>" +
+            keys.map(function (k) { var gr = x.grades && x.grades[k]; return "<td>" + IL.gchip(gr, t, k) + "</td>"; }).join("") + "</tr>";
         }).join("") + "</tbody></table></div>";
     });
   }
@@ -2365,6 +2374,7 @@
       D.lens().then(function (lr) {
         S.lensRes = lr;
         S.lens = lr.ok ? lr.data : null;
+        shareExplain();
         fillHeader();
       });
     });
@@ -2373,7 +2383,7 @@
      shared promise resolves S.lens before those painters run. */
   var lensRaw = D.lens;
   D.lens = function () {
-    return lensRaw().then(function (lr) { S.lensRes = lr; S.lens = lr.ok ? lr.data : null; return lr; });
+    return lensRaw().then(function (lr) { S.lensRes = lr; S.lens = lr.ok ? lr.data : null; shareExplain(); return lr; });
   };
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);

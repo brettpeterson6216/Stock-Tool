@@ -1649,3 +1649,27 @@ test("IndexNow: key file served; only new or filing-changed pages are submitted"
   assert.equal(indexNow.fileFor("/../server"), null);
   assert.equal(indexNow.enabled("https://impliedlens.com"), false, "never outside production");
 });
+
+test("any grade can explain itself: /api/lens-explain matches the stored grade and shows its working", async () => {
+  const peers = require("../lib/peer-universe");
+  const sector = peers.sectorFromIndustry("Semiconductors") || "Tech";
+  for (let k = 0; k < 24; k++) {
+    peers.put("XQ" + k, { name: "Peer " + k, industry: "Semiconductors", sector, price: 100, metric: {
+      revenueGrowthTTMYoy: k * 2, revenueGrowth3Y: k, epsGrowthTTMYoy: k * 3, grossMarginTTM: 30 + k, operatingMarginTTM: 10 + k,
+      netProfitMarginTTM: 5 + k, roeTTM: 10 + k, roiTTM: 8 + k, "totalDebt/totalEquityQuarterly": 1.2 - k / 30, currentRatioQuarterly: 1 + k / 20,
+      marketCapitalization: 1000 + k * 100, peTTM: 12 + k, psTTM: 2 + k / 4, pfcfShareTTM: 14 + k,
+      "priceRelativeToS&P50013Week": k - 10, "priceRelativeToS&P50026Week": k - 8, "priceRelativeToS&P50052Week": k - 6, "52WeekHigh": 120 } });
+  }
+  require("../lib/universe-grades")._reset();
+  const ug = require("../lib/universe-grades").get("XQ20");
+  assert.ok(ug, "graded in the universe");
+  const r = await req("/api/lens-explain/XQ20");
+  assert.equal(r.status, 200);
+  const { grades: g } = await r.json();
+  assert.equal(g.score, ug.score, "same score as the screener");
+  assert.deepEqual(Object.fromEntries(g.factors.map(f => [f.key, f.grade])), ug.grades, "same grades");
+  const growth = g.factors.find(f => f.key === "growth");
+  assert.ok(growth.metrics.length >= 3 && growth.metrics.every(m => "peerMedian" in m && "weight" in m && m.why));
+  assert.ok(Number.isFinite(g.composite) && Number.isFinite(g.rankPercentile));
+  assert.equal((await req("/api/lens-explain/NOPE1")).status, 404);
+});

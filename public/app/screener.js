@@ -113,8 +113,8 @@
         var g = r.grades || {}, chk = picked.indexOf(r.ticker) >= 0;
         return '<tr class="click" data-go="' + h(r.ticker) + '"><td class="sc-pick"><input type="checkbox" aria-label="Pick ' + h(r.ticker) + ' to compare" data-pick="' + h(r.ticker) + '"' + (chk ? " checked" : "") + "></td>" +
           '<td class="l"><span class="cell-co">' + IL.mono(r.ticker, r.sector, "sm") + '<span><a href="/research/' + h(r.ticker) + '"><b>' + h(r.ticker) + '</b></a><div class="faint sc-name">' + h(nice(r.name)) + " · " + h(r.sector || "") + "</div></span></span></td>" +
-          "<td>" + (r.lensScore != null ? '<span class="pill score ' + IL.scoreTone(r.lensScore) + '">' + F.num(r.lensScore, 1) + "</span>" : "—") + "</td>" +
-          KEYS.map(function (k) { return '<td class="sc-g">' + IL.gchip(g[k]) + "</td>"; }).join("") +
+          "<td>" + (r.lensScore != null ? IL.scorePill(r.lensScore, r.ticker) : "—") + "</td>" +
+          KEYS.map(function (k) { return '<td class="sc-g">' + IL.gchip(g[k], r.ticker, k) + "</td>"; }).join("") +
           "<td>" + F.price(r.price) + '</td><td class="' + F.cls(r.change1D) + '">' + F.spct(r.change1D) + '</td><td class="' + F.cls(r.change1Y) + '">' + F.spct(r.change1Y, 0) + "</td>" +
           '<td class="' + F.cls(r.revenueGrowth) + '">' + F.spct(r.revenueGrowth, 0) + "</td><td>" + F.mult(r.pe) + "</td><td>" + F.money(r.marketCap) + "</td><td>" + (r.dividendYield >= 0.05 ? F.pct(r.dividendYield) : r.dividendYield > 0 ? "<0.1%" : "—") + "</td></tr>";
       }).join("") : '<tr><td colspan="' + (COLS.length + 1) + '"><div class="empty">No company passes every filter. Loosen one, or reset.</div></td></tr>') +
@@ -195,8 +195,8 @@
         '<section class="card flush"><div class="tbl-wrap"><table class="tbl"><thead><tr><th class="l">Company</th><th>LensScore</th>' + KEYS.map(function (k) { return "<th>" + KLABEL[k].charAt(0) + "</th>"; }).join("") + "<th>Sector rank</th></tr></thead><tbody>" +
         top.map(function (r) {
           var g = r.grades || {};
-          return '<tr class="click" data-go="' + h(r.ticker) + '"><td class="l"><a href="/research/' + h(r.ticker) + '"><b>' + h(r.ticker) + '</b></a><div class="faint sc-name">' + h(nice(r.name)) + "</div></td><td>" + '<span class="pill score ' + IL.scoreTone(r.score) + '">' + F.num(r.score, 1) + "</span></td>" +
-            KEYS.map(function (k) { return '<td class="sc-g">' + IL.gchip(g[k]) + "</td>"; }).join("") +
+          return '<tr class="click" data-go="' + h(r.ticker) + '"><td class="l"><a href="/research/' + h(r.ticker) + '"><b>' + h(r.ticker) + '</b></a><div class="faint sc-name">' + h(nice(r.name)) + "</div></td><td>" + IL.scorePill(r.score, r.ticker) + "</td>" +
+            KEYS.map(function (k) { return '<td class="sc-g">' + IL.gchip(g[k], r.ticker, k) + "</td>"; }).join("") +
             "<td>" + (r.sectorRank ? "#" + r.sectorRank + " of " + r.sectorCount + " " + h(r.sectorName || "") : h(r.sectorName || "")) + "</td></tr>";
         }).join("") + "</tbody></table></div></section>";
     });

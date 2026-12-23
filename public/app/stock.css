@@ -344,3 +344,23 @@ a.ftag:hover,a.ftag:focus-visible{color:var(--gold);border-color:var(--gold)}
 @media (max-width:1180px){.tech .t-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:760px){.tech .t-grid{grid-template-columns:1fr}.t-col+.t-col{margin-top:10px}}
 .rc-src{margin:2px 0 10px;font-size:12px;line-height:1.45;color:var(--text3)}
+
+/* LensScore card: the ring and every grade open their working (IL.explain). */
+.rc-ring{border:0;background:none;padding:0;border-radius:50%;flex:none}
+.rc-ring:hover .ring circle:last-of-type{stroke:var(--gold2,#f2d594)}
+.rc-how{margin-top:6px;padding:0;border:0;background:none;font:600 13px var(--sans);color:var(--gold-text);cursor:pointer;text-align:left}
+.rc-how:hover{text-decoration:underline}
+.rc-lab{display:flex;flex-direction:column;align-items:flex-start}
+.rc-grades{display:flex;flex-direction:column;gap:2px;margin-top:4px}
+.rc-g{display:grid;grid-template-columns:minmax(0,6.2em) 2.2em minmax(40px,1fr) 2.6em;gap:10px;align-items:center;width:100%;padding:7px 8px;margin:0 -8px;width:calc(100% + 16px);border:0;border-radius:8px;background:none;color:var(--text);font:inherit;text-align:left}
+.rc-g:hover,.rc-g:focus-visible{background:var(--raised)}
+.rc-g-n{font-size:13.5px}
+.rc-g-l{font:700 14px var(--num)}
+.rc-g-b{display:block;height:6px;border-radius:4px;background:var(--line2);overflow:hidden}
+.rc-g-b i{display:block;height:100%;border-radius:4px;background:var(--gold)}
+.rc-g-p{font-size:12.5px;color:var(--text3);text-align:right}
+.rc-g-key{font-size:12.5px;margin:2px 0 0}
+button.rep-f{width:100%;border:0;border-top:1px solid var(--line);background:none;color:var(--text);font:inherit;text-align:left;cursor:pointer;border-radius:0}
+button.rep-f:first-of-type{border-top:0}
+button.rep-f:hover .rep-f-more,button.rep-f:focus-visible .rep-f-more{text-decoration:underline}
+.rep-f-more{font-size:12.5px;color:var(--gold-text);font-weight:600}

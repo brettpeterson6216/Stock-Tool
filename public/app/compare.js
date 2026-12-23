@@ -49,6 +49,7 @@
       d.meta = s ? s.meta : {};
       d.p = s ? A().priceFacts(s.bars, s.meta) : null;
       d.g = r[1].ok && r[1].data.grades && r[1].data.grades.status === "graded" ? r[1].data.grades : null;
+      if (d.g) IL.explainData[t] = Object.assign({ ticker: t, name: r[1].data.company && r[1].data.company.name }, d.g);
       d.f = r[2].ok ? A().fundamentals(r[2].data) : null;
       d.v = A().valuation(d.f, d.p, IL.n(d.meta.trailingPE));
       d.flags = A().flags({ fundamentals: d.f, price: d.p, grades: d.g, valuation: d.v });
@@ -70,12 +71,12 @@
       { k: "Today", get: function (d) { return d.p && d.p.chgPct; }, f: function (v) { return F.spct(v, 2); }, color: true },
       { k: "Market cap", get: function (d) { return IL.n(d.meta.marketCap); }, f: F.money },
       { k: "Past year", get: function (d) { return d.p && d.p.yearReturn; }, f: F.spct, color: true, better: "high" },
-      { k: "LensScore", get: function (d) { return d.g ? Number(d.g.score) : null; }, f: function (v) { return v == null ? "—" : '<span class="pill score ' + IL.scoreTone(v) + '">' + F.num(v, 1) + "</span>"; }, better: "high", html: true, tip: "0–10 grade against sector peers on value, growth, profitability, financial health and momentum." },
+      { k: "LensScore", get: function (d) { return d.g ? Number(d.g.score) : null; }, withRow: true, f: function (v, d) { return v == null ? "—" : IL.scorePill(v, d && d.t); }, better: "high", html: true, tip: "0–10 grade against sector peers on value, growth, profitability, financial health and momentum." },
       { k: "Peer rank", withRow: true, get: function (d) { return d.g && d.g.rank ? d.g.rank.position / d.g.rank.of : null; }, f: function (v, d) { return d.g && d.g.rank ? "#" + d.g.rank.position + " of " + d.g.rank.of + " " + h(d.g.rank.sectorName || "") : "—"; }, html: true },
     ] },
     { title: "Grades against sector peers", rows: ["value", "growth", "profitability", "health", "momentum"].map(function (k) {
       return { k: { value: "Value", growth: "Growth", profitability: "Profitability", health: "Financial health", momentum: "Momentum" }[k], get: grade(k), rank: true, better: "high",
-        f: function (v) { return IL.gchip(v); }, html: true };
+        withRow: true, f: function (v, d) { return IL.gchip(v, d && d.t, k); }, html: true };
     }) },
     { title: "Valuation", rows: [
       { k: "P/E (trailing)", get: function (d) { var v = IL.n(d.meta.trailingPE); return v > 0 ? v : null; }, f: F.mult, better: "low", tip: "Price divided by the last 12 months of earnings per share." },

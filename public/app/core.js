@@ -179,6 +179,7 @@
     spark: '<path d="M12 3v4M12 17v4M3 12h4M17 12h4"/><path d="m6.5 6.5 2 2M15.5 15.5l2 2M6.5 17.5l2-2M15.5 8.5l2-2"/>',
     plus: '<path d="M12 5v14M5 12h14"/>',
     globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18a14 14 0 0 1 0-18"/>',
+    close: '<path d="M6 6l12 12M18 6 6 18"/>',
     pulse: '<path d="M3 12h4l3-7 4 14 3-7h4"/>',
   };
   IL.icon = function (name, size) {
@@ -676,10 +677,144 @@
   IL.eyebrow = function (text) { return '<span class="eyebrow">' + IL.h(text) + "</span>"; };
   /* A grade is a letter, set like type, not a coloured badge. Its tone steps
      down from A to F in lightness only (see .gchip in lens.css). */
-  IL.gchip = function (g) {
-    if (!g) return '<span class="gchip" data-g="">\u2014</span>';
-    return '<span class="gchip" data-g="' + IL.h(String(g).charAt(0)) + '">' + IL.h(String(g).replace("-", "\u2212")) + "</span>";
+  /* ── How a grade is worked out ─────────────────────────────────────────
+     Any grade or LensScore on any page can open its working: tap it.
+     IL.gchip(grade, ticker, factor) and IL.scorePill(score, ticker) draw
+     tappable versions; one listener opens the panel for anything with
+     data-explain. A page that already holds the full grades for a company
+     (the stock page) puts them in IL.explainData[ticker] so the panel shows
+     exactly its numbers; anywhere else the panel asks /api/lens-explain,
+     which grades from the same stored data as the screener and watchlist. */
+  var LX_FACTORS = [["value", "Value"], ["growth", "Growth"], ["profitability", "Profitability"], ["health", "Financial health"], ["momentum", "Momentum"]];
+  var LX_SCALE = [[90, "A+"], [80, "A"], [73, "A\u2212"], [67, "B+"], [60, "B"], [53, "B\u2212"], [47, "C+"], [40, "C"], [33, "C\u2212"], [27, "D+"], [20, "D"], [13, "D\u2212"], [0, "F"]];
+  IL.explainData = IL.explainData || {};
+  var lxCache = {};
+  function lxGrade(g) { return g ? String(g).replace("-", "\u2212") : "\u2014"; }
+  function lxNum(v, fmt) {
+    if (v === null || v === undefined || !isFinite(Number(v))) return "\u2014";
+    var n = Number(v), a = Math.abs(n), neg = n < 0 ? "\u2212" : "";
+    if (fmt === "%") return neg + (a >= 100 ? a.toFixed(0) : a.toFixed(1)) + "%";
+    if (fmt === "pp") return (n >= 0 ? "+" : "\u2212") + a.toFixed(1) + " pts";
+    if (fmt === "x") return neg + (a >= 100 ? a.toFixed(0) : a.toFixed(1)) + "\u00d7";
+    return n.toFixed(2);
+  }
+  function lxPeers(g) {
+    var n = g.peerCount, grp = g.groupName || g.sectorName || "its sector";
+    return (n ? n + " " : "") + (g.basis === "all" ? "companies we grade" : String(grp).toLowerCase() + " companies");
+  }
+  IL.gchip = function (g, t, key) {
+    var letter = IL.h(String(g || "").charAt(0)), text = g ? IL.h(lxGrade(g)) : "\u2014";
+    if (!t || !key || !g) return '<span class="gchip" data-g="' + letter + '">' + text + "</span>";
+    var name = (LX_FACTORS.filter(function (f) { return f[0] === key; })[0] || [key, key])[1];
+    return '<button type="button" class="gchip lx-btn" data-g="' + letter + '" data-explain="' + IL.h(t) + '" data-ek="' + IL.h(key) + '" aria-label="' + IL.h(name + " grade " + lxGrade(g) + ": how it is worked out") + '">' + text + "</button>";
   };
+  IL.scorePill = function (score, t) {
+    if (score === null || score === undefined || !isFinite(Number(score))) return '<span class="faint">\u2014</span>';
+    var s = Number(score).toFixed(1);
+    if (!t) return '<span class="pill score ' + IL.scoreTone(score) + '">' + s + "</span>";
+    return '<button type="button" class="pill score lx-btn ' + IL.scoreTone(score) + '" data-explain="' + IL.h(t) + '" data-ek="score" aria-label="' + IL.h("LensScore " + s + ": how it is worked out") + '">' + s + "</button>";
+  };
+
+  function lxScoreView(g) {
+    var w = g.weights || {}, fs = g.factors || [], used = fs.filter(function (f) { return f.percentile !== null && f.percentile !== undefined; });
+    var wSum = used.reduce(function (s, f) { return s + (w[f.key] || 0); }, 0) || 1;
+    var rows = LX_FACTORS.map(function (pair) {
+      var f = fs.filter(function (x) { return x.key === pair[0]; })[0], wt = w[pair[0]] || 0;
+      if (!f || f.percentile === null || f.percentile === undefined) return '<div class="lx-row off"><span class="lx-n">' + pair[1] + '</span><span class="faint">Not enough reported data, so it is left out.</span></div>';
+      var share = wt / wSum, contrib = f.percentile * share;
+      return '<button type="button" class="lx-row lx-go" data-to="' + pair[0] + '"><span class="lx-n">' + pair[1] + "</span>" +
+        '<span class="lx-g">' + IL.h(lxGrade(f.grade)) + "</span>" +
+        '<span class="lx-bar"><i style="width:' + Math.max(2, Math.min(100, f.percentile)) + '%"></i></span>' +
+        '<span class="num lx-p">' + Math.round(f.percentile) + "</span>" +
+        '<span class="num faint lx-w">\u00d7 ' + Math.round(share * 100) + "%</span>" +
+        '<span class="num lx-c">' + contrib.toFixed(1) + "</span></button>";
+    }).join("");
+    var blend = g.composite !== null && g.composite !== undefined ? Number(g.composite) : used.reduce(function (s, f) { return s + f.percentile * (w[f.key] || 0) / wSum; }, 0);
+    var rp = g.rankPercentile, uni = g.universeCount;
+    var capped = g.cap !== null && g.cap !== undefined && g.uncapped !== null && g.uncapped !== undefined && Number(g.uncapped) > Number(g.cap);
+    var capLine = capped
+      ? '<p class="lx-cap"><b>Held at ' + Number(g.cap).toFixed(1) + ".</b> " + IL.h((g.caps || []).join(" ")) + " Without it the score would be " + Number(g.uncapped).toFixed(1) + ".</p>"
+      : '<p class="faint lx-small">No limit applied. A score is held down when one grade is failing, so a weak area cannot hide behind four strong ones.</p>';
+    return '<div class="lx-hero"><span class="lx-big num">' + IL.h(Number(g.score).toFixed(1)) + '</span><span class="lx-of">out of 10</span>' +
+        '<span class="lx-lab">' + IL.h(g.label || "") + (g.rank && g.rank.position ? " \u00b7 #" + g.rank.position + " of " + g.rank.of + " " + IL.h(String(g.rank.sectorName || "").toLowerCase()) : "") + "</span></div>" +
+      '<ol class="lx-steps">' +
+        "<li><h3>Grade five things against " + IL.h(lxPeers(g)) + '</h3><p class="faint lx-small">Each number is the share of those companies it beats, from 0 to 100. Tap one to see its measures.</p>' +
+          '<div class="lx-tbl"><div class="lx-row lx-head"><span class="lx-n"></span><span class="lx-g">Grade</span><span class="lx-bar"></span><span class="lx-p">Beats</span><span class="lx-w">Weight</span><span class="lx-c">Counts</span></div>' + rows + "</div></li>" +
+        "<li><h3>Blend them by weight</h3><p>" + used.map(function (f) { return Math.round(f.percentile) + " \u00d7 " + Math.round((w[f.key] || 0) / wSum * 100) + "%"; }).join(" + ") + ' = <b class="num">' + blend.toFixed(1) + '</b> out of 100</p><p class="faint lx-small">' + (used.length === LX_FACTORS.length ? "Profitability counts most (25%) and financial health least (15%). The other three count 20% each." : "Not every grade could be set, so the others\u2019 weights are scaled up to add to 100%. Normally profitability counts 25%, financial health 15% and the rest 20% each.") + "</p></li>" +
+        "<li><h3>Rank the blend against every company we grade</h3><p>" + (rp !== null && rp !== undefined && (!uni || uni >= 30)
+          ? 'A blend of ' + blend.toFixed(1) + ' beats <b class="num">' + Math.round(rp) + "%</b>" + (uni ? " of the " + uni + " companies we grade" : " of the companies we grade") + ", which is " + (Number(rp) / 10).toFixed(1) + " out of 10."
+          : "Where the blend ranks across every graded company sets the 0\u201310 score.") + '</p><p class="faint lx-small">So the score is a rank, not a forecast: 8 means better than about 80% of the companies we cover today. It is never shown as a flat 0 or 10.</p></li>' +
+        "<li><h3>Check the limits</h3>" + capLine + "</li>" +
+      "</ol>";
+  }
+
+  function lxFactorView(g, key) {
+    var f = (g.factors || []).filter(function (x) { return x.key === key; })[0];
+    if (!f) return '<p class="muted">No grade for this yet.</p>';
+    var ms = f.metrics || [], used = ms.filter(function (m) { return m.percentile !== null && m.percentile !== undefined; });
+    var wSum = used.reduce(function (s, m) { return s + (m.weight || 1); }, 0);
+    var rows = ms.map(function (m) {
+      var on = m.percentile !== null && m.percentile !== undefined;
+      return '<div class="lx-m' + (on ? "" : " off") + '"><div class="lx-m-h"><b>' + IL.h(m.label) + "</b>" + (m.weight && m.weight !== 1 ? '<span class="lx-tag">counts ' + m.weight + "\u00d7</span>" : "") + '<span class="faint lx-small">' + (m.better === "lower" ? "Lower is better" : "Higher is better") + "</span></div>" +
+        '<div class="lx-m-v"><span><span class="faint lx-small">' + IL.h(g.ticker || "This company") + '</span><b class="num">' + lxNum(m.value, m.fmt) + '</b></span><span><span class="faint lx-small">Peer median</span><b class="num">' + lxNum(m.peerMedian, m.fmt) + "</b></span>" +
+          (on ? '<span class="lx-rank"><span class="lx-bar"><i style="width:' + Math.max(2, Math.min(100, m.percentile)) + '%"></i></span><span class="num lx-small">Beats ' + Math.round(m.percentile) + "%</span></span>" : '<span class="faint lx-small">Not counted: ' + (m.value === null || m.value === undefined ? "no reported figure" : "too few peers report it") + "</span>") + "</div>" +
+        (m.why ? '<p class="faint lx-small lx-why">' + IL.h(m.why) + "</p>" : "") + "</div>";
+    }).join("");
+    var avg = wSum ? used.reduce(function (s, m) { return s + m.percentile * (m.weight || 1); }, 0) / wSum : null;
+    var pct = f.percentile !== null && f.percentile !== undefined ? Math.round(f.percentile) : (avg === null ? null : Math.round(avg));
+    var band = null; for (var i = 0; i < LX_SCALE.length; i++) { if (pct !== null && pct >= LX_SCALE[i][0]) { band = i; break; } }
+    var scale = '<div class="lx-scale" aria-hidden="true">' + LX_SCALE.slice().reverse().map(function (s, j) {
+      var idx = LX_SCALE.length - 1 - j; return '<span class="' + (idx === band ? "on" : "") + '"><b>' + s[1] + "</b><i>" + s[0] + "</i></span>";
+    }).join("") + "</div>";
+    var formula = used.length ? used.map(function (m) { return Math.round(m.percentile) + (m.weight && m.weight !== 1 ? " \u00d7 " + m.weight : ""); }).join(" + ") : "";
+    return '<div class="lx-hero"><span class="lx-big">' + IL.h(lxGrade(f.grade)) + '</span><span class="lx-lab"><b>' + IL.h(f.label) + "</b> \u00b7 " + IL.h(f.question || "") + "</span>" +
+        (pct !== null ? '<span class="faint">Beats ' + pct + "% of " + IL.h(lxPeers(g)) + "</span>" : "") + "</div>" +
+      (f.learn ? '<p class="lx-learn">' + IL.h(f.learn) + "</p>" : "") +
+      '<h3 class="lx-sub">The measures</h3><div class="lx-ms">' + rows + "</div>" +
+      '<h3 class="lx-sub">How the grade is set</h3>' +
+      (used.length ? "<p>Each measure is ranked against the same peers. The ranks are averaged" + (used.some(function (m) { return m.weight && m.weight !== 1; }) ? ", with the measures marked \u201ccounts 1.5\u00d7\u201d weighted more and PEG less" : "") + ": " +
+        (wSum && used.some(function (m) { return m.weight && m.weight !== 1; }) ? "(" + formula + ") \u00f7 " + (+wSum.toFixed(2)) : "(" + formula + ") \u00f7 " + used.length) + ' = <b class="num">' + pct + "</b>, which is a" + (/^[AF]/.test(f.grade || "") ? "n " : " ") + "<b>" + IL.h(lxGrade(f.grade)) + "</b>.</p>" : '<p class="muted">Not enough reported data to grade this.</p>') +
+      scale;
+  }
+
+  IL.explain = function (t, key, data) {
+    t = String(t || "").toUpperCase(); key = key || "score";
+    var d = IL.dialog('<div class="lx"><div class="lx-top"><h2><span class="num">' + IL.h(t) + '</span> <span class="lx-name"></span></h2><button type="button" class="btn sm ghost" data-close aria-label="Close">' + IL.icon("close", 16) + "</button></div>" +
+      '<div class="lx-tabs" role="tablist"></div><div class="lx-body" id="lx-body"><div class="sk" style="height:220px;border-radius:12px"></div></div>' +
+      '<p class="faint lx-small lx-foot">From SEC filings and market prices, graded against companies in the same industry. <a href="/methodology">The full method</a> \u00b7 <a href="/learn/lens-score">Lesson: read a report card</a></p></div>');
+    d.classList.add("lx-dialog");
+    function paint(g) {
+      var body = d.querySelector("#lx-body"), tabs = d.querySelector(".lx-tabs");
+      if (!g || g.status !== "graded") { body.innerHTML = '<p class="muted">' + IL.h((g && (g.reason || g.error)) || "This company is not graded yet.") + "</p>"; return; }
+      d.querySelector(".lx-name").textContent = IL.cleanName(g.name || "");
+      var items = [["score", "LensScore", Number(g.score).toFixed(1)]].concat(LX_FACTORS.map(function (f) {
+        var x = (g.factors || []).filter(function (y) { return y.key === f[0]; })[0]; return [f[0], f[0] === "health" ? "Health" : f[1], x ? lxGrade(x.grade) : "\u2014"];
+      }));
+      function show(k) {
+        key = k;
+        tabs.innerHTML = items.map(function (it) { return '<button type="button" role="tab" aria-selected="' + (it[0] === k) + '" data-to="' + it[0] + '"><span>' + it[1] + '</span><b class="num">' + IL.h(it[2]) + "</b></button>"; }).join("");
+        body.innerHTML = k === "score" ? lxScoreView(g) : lxFactorView(g, k);
+        body.scrollTop = 0;
+        var sel = tabs.querySelector('[aria-selected="true"]'); if (sel && sel.scrollIntoView) sel.scrollIntoView({ block: "nearest", inline: "center" });
+      }
+      d.addEventListener("click", function (e) { var b = e.target.closest("[data-to]"); if (b && d.contains(b)) show(b.getAttribute("data-to")); });
+      show(key);
+    }
+    var have = data || IL.explainData[t];
+    if (have && have.factors && have.factors[0] && have.factors[0].metrics) paint(Object.assign({ ticker: t }, have));
+    else if (lxCache[t]) paint(lxCache[t]);
+    else IL.api("/api/lens-explain/" + encodeURIComponent(t)).then(function (r) {
+      var g = r.ok && r.data && r.data.grades; if (g) lxCache[t] = g;
+      paint(g || { error: (r.data && r.data.error) || "The grade details are unavailable right now." });
+    });
+    return d;
+  };
+  document.addEventListener("click", function (e) {
+    var el = e.target.closest && e.target.closest("[data-explain]");
+    if (!el) return;
+    e.preventDefault(); e.stopPropagation();
+    IL.explain(el.getAttribute("data-explain"), el.getAttribute("data-ek") || "score");
+  }, true);
   /* The brand ribbon behind a hero block (il-ribbon.js loads on demand). */
   IL.ribbon = function (host, path, seed) {
     if (!host || host.querySelector(".il-ribbon")) return;

@@ -263,6 +263,7 @@ app.use([
   "/api/lens-method",
   "/api/lens-leaders",
   "/api/lens-grades",
+  "/api/lens-explain",
   "/api/search",
 ], marketDataLimiter);
 /* Logos get their own allowance: a screener page shows dozens at once, and
