@@ -298,8 +298,15 @@ function layout(){
  const cx=tall?w*.5:w-Math.max(w*.053,(w-1510)/2)-maxW/2
  const cy=(ceil+bottom)/2
  const heroEnd=dimsOf(hero)
- const R=tall?Math.min(w*.359,(h-heroEnd)*.323):Math.min(w*.15,h*.272)
+ let R=tall?Math.min(w*.359,(h-heroEnd)*.323):Math.min(w*.15,h*.272)
  const gx=tall?w*.47:Math.min(.671*w,cx-.006*w),gy=tall?heroEnd+(h-heroEnd)*.426:h*.478
+ // On wide, short screens the glass could reach the headline: keep its rim
+ // (about 1.16 R from the centre) clear of the hero text.
+ if(!tall){
+  const rg=document.createRange();rg.selectNodeContents(hero.querySelector('h1'))
+  const textRight=Math.max(rg.getBoundingClientRect().right,hero.querySelector('p').getBoundingClientRect().right)
+  R=Math.max(w*.08,Math.min(R,(gx-textRight-Math.max(40,w*.025))/1.18))
+ }
  const pitch=Math.round(W*S*1.055)/S
  const endR=Math.ceil(Math.hypot(W*S*.536,H*S*.62)*1.25)
  const total=5.03
