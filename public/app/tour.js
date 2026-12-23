@@ -18,6 +18,8 @@ async function start(){
  const {company:C,bars:{rows:D},score:score,projection:P,financials:F,lessons,plans}=data
  // Panel ids: 0 projection, 1 chart, 2 financials, 3 LensScore, 4 lessons. ORDER is the tour's order.
  const ORDER=[1,0,2,3,4]
+ // Where the lens sits in the glass image (public/app/tour/glass-*.webp, rendered in Blender): centre and inner radius, as fractions of its width.
+ const GX=.3407,GY=.3544,GR=.2093
  const byId=id=>lessons.find(l=>l.n===id)
  const escapeHTML=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
  const date=(iso,month='long')=>new Date(iso+'T12:00:00Z').toLocaleDateString('en-US',{day:'numeric',month,year:'numeric',timeZone:'UTC'})
@@ -49,7 +51,7 @@ async function start(){
  })
  const details=all('.detail')
  details[1].querySelector('p').textContent='Set the growth, margin and multiple yourself and see '+company+"'s bear, base and bull cases side by side, in seconds. No spreadsheet needed."
- all('.copy p').forEach(el=>el.innerHTML=metric(el.innerHTML))
+ all('.detail p').forEach(el=>el.innerHTML=metric(el.innerHTML))
  const field=$('.end input'),message=$('#tour-message'),motion=matchMedia('(prefers-reduced-motion: reduce)')
  all('[data-search]').forEach(b=>b.addEventListener('click',ev=>{ev.preventDefault();$('#end').scrollIntoView({behavior:motion.matches?'auto':'smooth'});setTimeout(()=>field.focus({preventScroll:true}),motion.matches?0:700)}))
  field.oninput=()=>{message.textContent='';field.removeAttribute('aria-invalid')}
@@ -257,7 +259,7 @@ function prepareOptics(){
 }
 // The near and far layers use the same live layout and camera path.
 // A scaled circular aperture and its inverse keep the focus layer continuous.
-const stage=$('#stage'),story=$('#story'),glass=$('.glass'),back=$('#back'),tray=$('.tray'),optic=$('.optic'),shade=$('.shade'),hero=$('.hero'),tabs=$('.tabs'),cue=$('.cue'),buttons=all('.tabs button'),body=document.body
+const light=$('.light'),heroFoot=$('.heroFoot'),stage=$('#stage'),story=$('#story'),glass=$('.glass'),back=$('#back'),tray=$('.tray'),optic=$('.optic'),shade=$('.shade'),hero=$('.hero'),tabs=$('.tabs'),cue=$('.cue'),buttons=all('.tabs button'),body=document.body
 const stops=[.76,1.69,2.62,3.55,4.48],hold=.51
 const clamp=t=>Math.max(0,Math.min(1,t)),mix=(a,b,t)=>a+(b-a)*t
 const ease=(v,a,b)=>{let t=clamp((v-a)/(b-a));return t*t*(3-2*t)}
@@ -289,7 +291,7 @@ function layout(){
   return div
  }
  if(flat){
-  hero.after(glass);back.remove();optic.remove();shade.remove()
+  hero.after(glass);back.remove();optic.remove();shade.remove();light.remove()
   details.forEach((c,i)=>c.after(create(i)))
   markAnswer()
   return
@@ -302,24 +304,15 @@ function layout(){
  const cx=tall?w*.5:w-Math.max(w*.053,(w-1510)/2)-maxW/2
  const cy=(ceil+bottom)/2
  const heroEnd=dimsOf(hero)
- let R=tall?Math.min(w*.359,(h-heroEnd)*.323):Math.min(w*.118,h*.21)
- let gx=tall?w*.47:Math.min(.671*w,cx-.006*w),gy=tall?heroEnd+(h-heroEnd)*.426:h*.478
- // On wide, short screens the glass could reach the headline: keep its rim
- // (about 1.16 R from the centre) clear of the hero text.
- if(!tall){
-  const rg=document.createRange();rg.selectNodeContents(hero.querySelector('h1'))
-  const textRight=Math.max(rg.getBoundingClientRect().right,hero.querySelector('p').getBoundingClientRect().right)
-  const gap=Math.max(40,w*.025)
-  // Move the glass right first, as far as its handle allows; shrink it only if that is not enough.
-  gx=Math.max(gx,Math.min(Math.max(textRight+gap+1.18*R,textRight+gap*.7+W*S*.4),w-1.75*R))
-  R=Math.max(w*.07,Math.min(R,(gx-textRight-gap)/1.18))
- }
+ // Hero: the headline across the top, the glass resting on the desk below it.
+ const R=tall?Math.min(w*.27,(h-heroEnd)*.25):Math.min(w*.105,(h-heroEnd)*.29)
+ const gx=tall?w*.44:w*.485,gy=tall?heroEnd+(h-heroEnd)*.4:heroEnd+(h-heroEnd)*.41
  const pitch=Math.round(W*S*1.055)/S
  const endR=Math.ceil(Math.hypot(W*S*.536,H*S*.62)*1.25)
  const total=5.03
  L={w,h,W,H,tall,mobile,S,cx,cy,R,gx,gy,ceil,pitch,endR,total}
  story.style.height=(h*(1+total))+'px'
- dims(optic,endR*2,endR*1.756);dims(glass,R/.2721,R/.2721);glass.sizes=Math.ceil(R/.2721)+'px'
+ dims(optic,endR*2,endR*1.756);dims(glass,R/GR,R/GR);glass.sizes=Math.ceil(R/GR)+'px'
  if(tall)shade.style.height=ceil+'px'
  else shade.style.height='100%'
  tray.replaceChildren();back.replaceChildren();near=[];far=[]
@@ -338,7 +331,7 @@ function frame(t){
  const {w,h,W,H,S,R,cx,cy,gx,gy,tall,pitch,endR}=L
  let i=0;while(i<4&&t>=stops[i+1])i++
  // The chart is under the glass from the first frame, so the hero shows the product.
- const initial=t<stops[0],arrive=1,f=t-stops[i]-hold
+ const initial=t<stops[0],arrive=ease(t,.075,.325),f=t-stops[i]-hold
  let pan=0,open=1
  if(initial)open=ease(t,.48,.76)
  else if(i<4&&f>0){
@@ -354,7 +347,7 @@ function frame(t){
  const x=mix(gx,cx,start)+Math.sin(pan*Math.PI)*travelR*.34
  const y=mix(gy,cy,start)
 
- const k=S*mix(mix(1.5,1.3,start),1,open)+S*.035*Math.sin(open*Math.PI)
+ const k=S*mix(1.11,1,open)+S*.035*Math.sin(open*Math.PI)
  const targets=[L.mobile?.315:.35,.392,.497,.464,.50]
  const firstFocus=(1-ease(t,.48,.71))*ease(t,.12,.335)
  const ax=W/2+position*pitch+firstFocus*W*(L.mobile?.35:.365)
@@ -369,21 +362,23 @@ function frame(t){
  place(tray,L.endR-ax*k/aperture,L.endR*.878-ay*k/aperture,k/S/aperture)
  // In the hero the page under the glass is shown larger, so it reads as a real page around the lens.
  // It shrinks to the overview size only while hidden behind the open lens, so it never zooms out on screen.
- const small=S*mix(L.tall?.6:.8,.52,ease(t,.8,1.2))
+ const small=S*.52
  place(back,x-ax*small,y-ay*small,small/S)
- place(glass,x-.377*r/.2721,y-.395*r/.2721,factor)
+ place(glass,x-GX*r/GR,y-GY*r/GR,factor)
  alpha(refracted,ease(t,.335,.365)*(1-ease(t,.44,.48)))
  alpha(glass,1-ease(open,.42,.74))
- alpha(tray,1);alpha(back,mix(.72,1,start)*(1-ease(open,.04,.66)))
+ alpha(tray,arrive);alpha(back,arrive*(1-ease(open,.04,.66)))
  alpha(shade,start)
+ light.style.setProperty('--lx',(mix(gx,cx,start)/w*100).toFixed(2)+'%');light.style.setProperty('--ly',(mix(gy,cy,start)/h*100).toFixed(2)+'%')
  // Keep a caption attached to both the close-up and the travelling lens.
  const intro=t<.165?1-.58*ease(t,.088,.165):0
  const caption=(el,a,offset)=>{
   alpha(el,a);live(el,a>.5)
-  const tr='translate3d(0,calc('+(tall?'0%':'-50%')+' + '+offset.toFixed(2)+'px),0)'
+  const tr='translate3d(0,calc('+(tall||el===hero?'0%':'-50%')+' + '+offset.toFixed(2)+'px),0)'
   if(el.style.transform!==tr)el.style.transform=tr
  }
  caption(hero,intro,(intro-1)*15)
+ alpha(heroFoot,intro);live(heroFoot,intro>.5)
  for(let j=0;j<5;j++){
   const value=(j===i?transition<.5?1-.9*transition:0:j===i+1?transition>=.5?.1+.9*transition:0:0)*(t>=.165?.42+.58*ease(t,.165,.25):0)
   caption(details[j],value,(value-1)*(j===i&&t>.4?11:-11))

@@ -134,7 +134,7 @@ test("GET / serves the Focus the lens tour to visitors, and nothing of the retir
   assert.match(html, /<il-top id="il-top"><template shadowrootmode="open">/);
   assert.match(html, /data-k="home" aria-current="page">Home<\/a>/);
   assert.match(html, /src="\/app\/tour\.js\?v=/);
-  assert.match(html, /Understand stocks\.<span>Focus the lens\.<\/span>/);
+  assert.match(html, /Analyze stocks through the<span>lens of a professional<\/span>/);
   assert.doesNotMatch(html, /price (?:already )?assum|betting on/i, "the tour leads on the product, not on what the price assumes");
   assert.match(res.headers.get("cache-control"), /no-cache/);
   assert.doesNotMatch(html, /app-legacy\.js|id="view-tool"|id="il-home-member"|AI Portfolio Guide|home-member\.js/);

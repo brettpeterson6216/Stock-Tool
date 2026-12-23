@@ -303,3 +303,62 @@ body:not(.tall) .hero:not([style]) p,body:not(.tall) .hero:not([style]) button{m
 .still .heroActions{justify-content:center}
 @media(max-height:749px){.tall .heroActions{margin-top:12px}.tall #stage .hero .cue{display:none}}
 #stage .shade:not([style]){display:none}
+
+/* ── v6: the look Brett chose (Dec 23 2026) ─────────────────────────────────
+   A dark textured desk under one soft spotlight, a rendered brass glass, and
+   Newsreader for the headlines (Inter stays for everything else). */
+@font-face{font-family:Newsreader;font-style:normal;font-weight:450 600;font-display:swap;src:url(/vendor/fonts/newsreader-files/newsreader-normal.woff2) format('woff2')}
+@font-face{font-family:Newsreader;font-style:italic;font-weight:450 600;font-display:swap;src:url(/vendor/fonts/newsreader-files/newsreader-italic.woff2) format('woff2')}
+.tour-page{--bg:#141414;--desk:url(/app/tour/desk.webp);--serif:Newsreader,'Instrument Serif',Georgia,serif;--cream:#ece5d8}
+.tour-page,.tour{background:var(--desk) 0 0/512px repeat,var(--bg)}
+#stage,.tall #stage{background:var(--desk) 0 0/512px repeat,var(--bg)}
+.end{background:var(--desk) 0 0/512px repeat,var(--bg);position:relative}
+.end::before{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse 70% 60% at 50% 38%,transparent 0,rgba(0,0,0,.45) 60%,rgba(0,0,0,.8) 100%)}
+.end>*{position:relative}
+/* The spotlight: follows the glass in the hero, then the page being read. */
+#stage .light{inset:0;width:100%;height:100%;pointer-events:none;background:radial-gradient(ellipse 52% 62% at var(--lx,50%) var(--ly,58%),rgba(0,0,0,0) 0,rgba(0,0,0,.28) 48%,rgba(0,0,0,.72) 82%,rgba(0,0,0,.86) 100%)}
+.tall #stage .light{background:radial-gradient(ellipse 85% 48% at var(--lx,50%) var(--ly,64%),rgba(0,0,0,0) 0,rgba(0,0,0,.3) 52%,rgba(0,0,0,.8) 100%)}
+#stage .shade{background:var(--desk) 0 0/512px repeat,var(--bg);-webkit-mask-image:linear-gradient(to right,#000 86%,transparent);mask-image:linear-gradient(to right,#000 86%,transparent)}
+.tall #stage .shade{background:var(--desk) 0 0/512px repeat,var(--bg);-webkit-mask-image:linear-gradient(to bottom,#000 calc(100% - 26px),transparent);mask-image:linear-gradient(to bottom,#000 calc(100% - 26px),transparent)}
+.optic{background:var(--desk) center/720px repeat,var(--bg)}
+/* Headlines */
+.tour h1{font-family:var(--serif);font-weight:560;font-size:clamp(40px,6.1vw,118px);line-height:.98;letter-spacing:-.022em;color:var(--cream);text-shadow:0 2px 30px rgba(0,0,0,.55)}
+.tour h1 span{display:block;font-style:italic;font-weight:500;color:var(--cream);letter-spacing:-.018em}
+#stage .hero,body:not(.tall) #stage .hero:not([style]){top:clamp(26px,6.5svh,92px);left:0;width:100%;max-width:none;text-align:center;transform:none}
+#stage .hero p,.tall .hero p{margin:clamp(14px,2.2svh,26px) auto 0;max-width:54ch;font-size:clamp(15px,1.08vw,19px);line-height:1.5;color:#b9b2a6;text-wrap:balance}
+.tall .tour h1{font-size:clamp(34px,min(10.2vw,5.6svh),60px)}
+.tour h2,#stage .detail h2,.end h2{font-family:var(--serif);font-weight:540;letter-spacing:-.018em;line-height:1.02;color:var(--cream)}
+#stage .detail h2{font-size:clamp(36px,3.7vw,70px)}
+#stage #study h2{font-size:clamp(30px,3.1vw,56px)}
+#study h2 span{display:block;font-style:italic;font-weight:480;color:#d9d0c1}
+.tall #stage .detail h2{font-size:clamp(27px,min(8vw,4.2svh),46px)}
+.tall #stage #study h2{font-size:clamp(22px,min(6.4vw,3.4svh),36px)}
+.end h2{font-size:clamp(40px,4.4vw,78px)}
+#stage .copy p{color:#c1bbb0}
+.tour .learn,.tour .guide,.tour .answer a{color:#d9b56b}
+/* The foot of the hero: scroll cue and a quiet way straight to search. */
+#stage .heroFoot{top:auto;bottom:clamp(16px,3.6svh,44px);left:0;width:100%;display:flex;flex-direction:column;align-items:center;gap:8px;pointer-events:auto;z-index:3}
+.heroFoot .cue{margin:0!important;display:flex;align-items:center;gap:14px;font-size:clamp(16px,1.12vw,20px);color:#e8e1d5;letter-spacing:-.01em}
+.heroFoot .cue svg{width:20px;height:31px;color:#c9a25a}
+.heroFoot .cue .wheel{animation:il-wheel 1.8s ease-in-out infinite}
+@keyframes il-wheel{0%{transform:translateY(0);opacity:1}70%{transform:translateY(6px);opacity:0}100%{transform:translateY(0);opacity:0}}
+@media (prefers-reduced-motion:reduce){.heroFoot .cue .wheel{animation:none}}
+.heroFoot .lookup{font-size:13.5px;color:#958f85;text-decoration:underline;text-underline-offset:3px}
+.heroFoot .lookup:hover{color:#e8e1d5}
+.tall #stage .heroFoot{bottom:10px}
+@media (max-height:640px){.heroFoot .lookup{display:none}}
+.still #stage .heroFoot{position:relative;bottom:auto;margin:24px 0}.still .heroFoot .cue{display:none}
+.still .light{display:none}
+/* Panels: dark tablets resting on the desk, with a brass hairline. */
+.card{background:#121314;border-radius:18px;box-shadow:0 60px 90px -45px #000,0 24px 40px -24px rgba(0,0,0,.9),inset 0 1px 0 rgba(255,255,255,.05);outline:1px solid rgba(214,178,110,.2);outline-offset:-1px}
+.card::after{border-color:rgba(255,255,255,.04)}
+#back .card{background:#131415;outline:1px solid rgba(214,178,110,.16);box-shadow:0 30px 60px -30px #000}
+/* Jump tabs float over the desk. */
+#stage .tabs{background:rgba(12,12,12,.58);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.06)}
+/* End of the page */
+.plans article{background:rgba(17,17,18,.88);border-color:#2c2c2e}
+.plans article+article{border-color:rgba(214,178,110,.35)}
+.offer{background:rgba(41,36,28,.9)}
+/* Before the script places the glass, it waits in its hero spot. */
+body:not(.still) #stage .glass:not([style]){right:auto;left:calc(48.5% - .3407*min(50vw,1000px));top:calc(64% - .3544*min(50vw,1000px));width:min(50vw,1000px);transform:none}
+@media (max-width:760px),(max-aspect-ratio:109/100){body:not(.still) #stage .glass:not([style]){left:calc(47% - .3407*min(96vw,620px));top:auto;bottom:2%;width:min(96vw,620px)}}
