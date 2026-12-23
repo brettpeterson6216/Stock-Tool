@@ -9,7 +9,10 @@ async function start(){
  const $=q=>document.querySelector(q),all=q=>Array.from(document.querySelectorAll(q))
  let data=null
  for(const url of ['/api/tour','/app/tour-data.json']){
-   try{const r=await fetch(url,{credentials:'same-origin'});if(r.ok){data=await r.json();break}}catch(_){ /* try the next */ }
+   // Live data gets 1.5 s; after that the dated snapshot draws the page, so the hero is never left empty.
+   const ctl=new AbortController(),timer=url==='/api/tour'?setTimeout(()=>ctl.abort(),1500):0
+   try{const r=await fetch(url,{credentials:'same-origin',signal:ctl.signal});if(r.ok){data=await r.json();break}}catch(_){ /* try the next */ }
+   finally{clearTimeout(timer)}
  }
  if(!data)return
  const {company:C,bars:{rows:D},score:score,projection:P,financials:F,lessons,plans}=data

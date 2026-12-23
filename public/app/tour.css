@@ -249,11 +249,13 @@ li:first-child .step{background:var(--gold);border-color:var(--gold);color:#1515
 .tray .card{will-change:transform;contain:layout paint}
 .refraction{opacity:0;pointer-events:none;border-radius:50%;overflow:hidden;will-change:opacity}
 .still .refraction{display:none}
-body:not(.still) #stage .glass:not([style]){visibility:hidden}
+/* Until the script places it, the glass waits where the hero puts it, so the first paint is never empty. */
+body:not(.still) #stage .glass:not([style]){left:auto;right:max(4vw,(100vw - 1760px)/2 + 2vw);top:50%;width:min(36vw,620px);height:auto;transform:translateY(-50%)}
+@media (max-width:760px),(max-aspect-ratio:109/100){body:not(.still) #stage .glass:not([style]){right:auto;left:calc(50% - .377*min(72vw,440px));top:auto;bottom:2%;width:min(72vw,440px);transform:none}}
 body:not(.still) #stage .hero:not([style]){transform:translateY(-50%)}
 body.tall:not(.still) #stage .hero:not([style]){transform:none}
 @media(max-width:760px){
-body:not(.tall) #stage .hero:not([style]){transform:none;top:15%;left:3%;width:94%;text-align:center}
+body:not(.tall) #stage .hero:not([style]){transform:none;top:clamp(24px,6svh,98px);left:3%;width:94%;text-align:center}
 body:not(.tall) .hero:not([style]) h1{font-size:9.6vw}
 body:not(.tall) .hero:not([style]) p,body:not(.tall) .hero:not([style]) button{margin-inline:auto}
 }
@@ -300,3 +302,4 @@ body:not(.tall) .hero:not([style]) p,body:not(.tall) .hero:not([style]) button{m
 .tall .heroActions .button{min-height:42px;padding:0 16px;font-size:14px}
 .still .heroActions{justify-content:center}
 @media(max-height:749px){.tall .heroActions{margin-top:12px}.tall #stage .hero .cue{display:none}}
+#stage .shade:not([style]){display:none}
